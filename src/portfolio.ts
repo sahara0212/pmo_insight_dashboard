@@ -171,3 +171,39 @@ export function selectSnapshotData(values: unknown[]) {
   }
   return { portfolio, analysis };
 }
+
+export function portfolioReport(snapshot: PortfolioSnapshot): string {
+  const m = portfolioMetrics(snapshot);
+  const priorities = snapshot.projects
+    .filter((p) => !["보류", "지원 자산"].includes(p.stage))
+    .flatMap((project) =>
+      project.actions
+        .filter((action) => action.priority === "P1")
+        .map((action) => ({ project, action })),
+    );
+  return [
+    "# 실제 프로젝트 현황 보고",
+    `조사 기준: ${snapshot.checkedAt}`,
+    "",
+    `관리 프로젝트 ${m.projects}개 / 지원 자산 ${m.assets}개 / GitHub ${m.repos}개 / 로컬 위치 ${m.local}곳 / 문서 위치 ${m.documents}개`,
+    `HTTP 응답 확인 ${m.responding}개. 연결 신호이며 업무 기능의 정상 작동을 보장하지 않습니다.`,
+    "",
+    "## 우선 대응 안건",
+    ...priorities.map(
+      ({ project, action }) =>
+        `- ${project.name}: ${action.title}\n  근거: ${action.basis}${action.url ? `\n  ${action.url}` : ""}`,
+    ),
+    "",
+    "## 프로젝트별 다음 검토",
+    ...snapshot.projects
+      .filter((p) => p.stage !== "지원 자산")
+      .map(
+        (p) =>
+          `- ${p.name} [${p.stage}]: ${[...p.actions].sort((a, b) => a.priority.localeCompare(b.priority))[0]?.title || "검토 안건 없음"}`,
+      ),
+    "",
+    "## 판단 한계",
+    "조사 시점의 근거 요약입니다. 완료율·담당·마감·인력 계획은 공통 원자료가 없어 산정하지 않았습니다. 보류 프로젝트는 실행 대상에서 제외합니다.",
+    "로컬 경로는 원본 위치이며 서버에서 문서 내용을 직접 읽거나 자동 동기화하지 않습니다.",
+  ].join("\n");
+}

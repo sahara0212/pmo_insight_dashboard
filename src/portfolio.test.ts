@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   parsePortfolio,
   portfolioMetrics,
+  portfolioReport,
   selectSnapshotData,
   type PortfolioSnapshot,
 } from "./portfolio";
@@ -87,3 +88,5 @@ test("latest portfolio does not mask separate AI analysis and malformed history 
   assert.equal(result.analysis, analysis);
   assert.equal(selectSnapshotData([snapshot]).analysis, null);
 });
+
+ test("report uses collected facts and labels missing operational measurements",()=>{const report=portfolioReport(fixture());assert.match(report,/관리 프로젝트 2개/);assert.match(report,/A: review/);assert.doesNotMatch(report,/Asset: support/);assert.match(report,/공통 원자료가 없어 산정하지 않았습니다/);});
