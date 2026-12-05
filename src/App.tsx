@@ -1,3 +1,6 @@
+import PortfolioOverview from './PortfolioOverview';
+import PortfolioConnect from './PortfolioConnect';
+import { selectSnapshotData, type PortfolioSnapshot } from './portfolio';
 import PMOHome from './PMOHome';
 import type { AnalysisData, PMOTab } from './types';
 /**
@@ -58,7 +61,6 @@ import {
   deleteDoc, 
   doc, 
   getDocs,
-  limit,
   Timestamp
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject, listAll } from 'firebase/storage';
@@ -227,6 +229,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [files, setFiles] = useState<{ id: string; name: string; url: string; mimeType: string }[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [portfolio, setPortfolio] = useState<PortfolioSnapshot | null>(null);
   const [savedAnalysis, setAnalysisData] = useState<AnalysisData | null>(null);
   const [isDemo, setIsDemo] = useState(false);
   const analysisData = isDemo ? MOCK_ANALYSIS : savedAnalysis;
@@ -247,9 +250,13 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
+      setPortfolio(null);
+      setAnalysisData(null);
+      setSelectedOptions({});
       if (!user) {
         setFiles([]);
         setAnalysisData(null);
+        setPortfolio(null);
       }
     });
     return () => unsubscribe();
@@ -276,25 +283,18 @@ export default function App() {
       setError("파일 목록을 가져오는데 실패했습니다.");
     });
 
-    // Listen for latest analysis
+    // Read owner history and select the latest record of each supported kind.
     const qAnalysis = query(
       collection(db, 'analysis_results'),
-      where('uid', '==', user.uid),
-      orderBy('createdAt', 'desc'),
-      limit(1)
+      where('uid', '==', user.uid)
     );
     const unsubAnalysis = onSnapshot(qAnalysis, (snapshot) => {
-      if (!snapshot.empty) {
-        const data = JSON.parse(snapshot.docs[0].data().data) as AnalysisData;
-        setAnalysisData(data);
-        
-        // Initialize options if not set
-        const initialOptions: Record<string, string> = {};
-        data.steerCo.forEach(item => {
-          if (item.options.length > 0) initialOptions[item.id] = item.options[0].id;
-        });
-        setSelectedOptions(prev => Object.keys(prev).length === 0 ? initialOptions : prev);
-      }
+      const ordered = [...snapshot.docs].sort((a,b) => String(b.data().createdAt).localeCompare(String(a.data().createdAt)));
+      const values = ordered.flatMap(doc => {try{return [JSON.parse(doc.data().data)];}catch{return [];}});
+      const result = selectSnapshotData(values);
+      setPortfolio(result.portfolio);
+      setAnalysisData(result.analysis as AnalysisData | null);
+
     }, (err) => {
       console.error("Analysis listener error", err);
       setError("분석 결과를 가져오는데 실패했습니다.");
@@ -305,6 +305,14 @@ export default function App() {
       unsubAnalysis();
     };
   }, [user]);
+
+  const savePortfolio = async (snapshot: PortfolioSnapshot) => {
+    if (!user || isDemo) throw new Error('실제 계정으로 로그인한 뒤 연결하세요.');
+    const data=JSON.stringify(snapshot);
+    if(new TextEncoder().encode(data).length>800000) throw new Error('저장 가능한 크기를 초과했습니다.');
+    await addDoc(collection(db,'analysis_results'),{data,uid:user.uid,createdAt:new Date().toISOString()});
+    setPortfolio(snapshot);
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = e.target.files;
@@ -671,7 +679,7 @@ export default function App() {
 
 
       <nav aria-label="PMO 주요 업무" className="border-b border-slate-800 bg-slate-950/60"><div className="max-w-7xl mx-auto flex overflow-x-auto px-4 gap-1">
-        {([{id:'home',label:'운영 현황'},{id:'steerco',label:'의사결정'},{id:'resources',label:'자원·일정'},{id:'ceoreport',label:'경영 보고'},{id:'upload',label:'자료 관리'}] as {id:PMOTab;label:string}[]).map(tab => <button key={tab.id} aria-current={activeTab === tab.id ? 'page' : undefined} disabled={!analysisData && tab.id !== 'home' && tab.id !== 'upload'} title={!analysisData && tab.id !== 'home' && tab.id !== 'upload' ? '자료 분석 후 이용할 수 있습니다' : undefined} onClick={() => navigate(tab.id)} className={`shrink-0 px-5 py-4 text-sm border-b-2 disabled:opacity-40 ${activeTab === tab.id ? 'text-teal-300 border-teal-400' : 'border-transparent hover:text-white'}`}>{tab.label}</button>)}
+        {([{id:'home',label:'운영 현황'},{id:'connect',label:'실제 자료 연결'},{id:'steerco',label:'의사결정'},{id:'resources',label:'자원·일정'},{id:'ceoreport',label:'경영 보고'},{id:'upload',label:'자료 관리'}] as {id:PMOTab;label:string}[]).map(tab => <button key={tab.id} aria-current={activeTab === tab.id ? 'page' : undefined} disabled={!analysisData && tab.id !== 'home' && tab.id !== 'upload' && tab.id !== 'connect'} title={!analysisData && tab.id !== 'home' && tab.id !== 'upload' && tab.id !== 'connect' ? '자료 분석 후 이용할 수 있습니다' : undefined} onClick={() => navigate(tab.id)} className={`shrink-0 px-5 py-4 text-sm border-b-2 disabled:opacity-40 ${activeTab === tab.id ? 'text-teal-300 border-teal-400' : 'border-transparent hover:text-white'}`}>{tab.label}</button>)}
       </div></nav>
       {isDemo && <div role="status" className="bg-amber-400/10 text-amber-200 text-sm text-center p-3">예시 데이터 시연 중 · 실제 프로젝트의 상태가 아닙니다. <button className="underline ml-3" onClick={() => {setIsDemo(false);setSelectedOptions({});setActiveTab('home');}}>시연 종료</button></div>}
 
@@ -696,7 +704,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {activeTab === 'home' ? <div className="lg:col-span-12"><PMOHome data={analysisData} isDemo={isDemo} fileCount={files.length} navigate={navigate} openDemo={openDemo} /></div> : <>
+        {activeTab === 'connect' ? <div className="lg:col-span-12"><PortfolioConnect canSave={!!user && !isDemo} onSave={savePortfolio}/></div> : activeTab === 'home' ? <div className="lg:col-span-12">{portfolio && !isDemo ? <PortfolioOverview key={portfolio.checkedAt} snapshot={portfolio} onConnect={()=>navigate('connect')}/> : <><PMOHome data={analysisData} isDemo={isDemo} fileCount={files.length} navigate={navigate} openDemo={openDemo} /><div className="mt-6 text-center"><button className="text-teal-300 text-sm underline" onClick={()=>navigate('connect')}>Mac·GitHub 실제 프로젝트 조사 자료 연결하기</button></div></>}</div> : <>
         {/* Left Column: Dashboard (Fixed Sidebar style) */}
         <div className="lg:col-span-4 space-y-6">
           {analysisData ? (

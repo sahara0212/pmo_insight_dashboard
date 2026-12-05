@@ -18,3 +18,16 @@ View your app in AI Studio: https://ai.studio/apps/6bac4edf-bcee-42fb-a74a-a577f
 2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
 3. Run the app:
    `npm run dev`
+
+
+## 실제 프로젝트 포트폴리오
+
+상단 **실제 자료 연결**에서 `project-portfolio-v1` JSON을 검토하고 로그인한 계정에 저장합니다. 운영 현황에는 프로젝트·지원 자산·출처 문서·우선 대응 안건·HTTP 점검 결과가 표시됩니다.
+
+- 조사 데이터는 공개 저장소나 번들에 넣지 않습니다. Firestore `analysis_results`에 로그인 사용자의 `uid`와 함께 저장하며 기존 소유자 접근 규칙을 사용합니다.
+- 기존 이미지 AI 분석과 포트폴리오 스냅샷은 종류를 구분해 읽습니다. 실제 자료와 샘플 데모도 분리합니다.
+- 스냅샷은 조사 시점의 기록입니다. GitHub 또는 Mac과 자동으로 실시간 동기화하지 않습니다. 재조사한 JSON을 다시 연결하면 최신 기록이 표시됩니다.
+- 진행률·마감·담당·기능 정상 여부는 근거 없이 추정하지 않습니다. HTTP 성공 응답은 전체 업무 기능 검증을 뜻하지 않습니다.
+- 가져오기 파일은 800KB 이하이며 중복 ID·잘못된 출처·실행 가능한 링크를 저장 전에 거부합니다.
+
+검증: `npm run lint`, `node --import tsx --test src/pmoOverview.test.ts src/portfolio.test.ts`, `npm run build`.
