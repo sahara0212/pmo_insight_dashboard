@@ -1,3 +1,5 @@
+import PMOHome from './PMOHome';
+import type { AnalysisData, PMOTab } from './types';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -127,43 +129,6 @@ const SYSTEM_INSTRUCTION = `
 5. 모든 실명은 가상화하라.
 `;
 
-interface AnalysisData {
-  companyName: string;
-  dashboard: {
-    overallProgress: number;
-    monthlyTimeline: { month: string; planned: number; actual: number }[];
-    pdca: {
-      plan: string;
-      do: string;
-      check: string;
-      act: string;
-    };
-    stakeholderEngagement: {
-      businessParticipation: number;
-      testReadiness: number;
-      feedbackLoopSpeed: 'FAST' | 'MEDIUM' | 'SLOW';
-    };
-  };
-  resourceSimulation: {
-    availablePool: { id: string; name: string; count: number; status: string; skill: string }[];
-    bottlenecks: { id: string; name: string; requiredCount: number; currentCount: number; impact: string }[];
-  };
-  steerCo: {
-    id: string;
-    item: string;
-    priority: 'CRITICAL' | 'HIGH' | 'MEDIUM';
-    riskWeight: number;
-    description: string;
-    options: {
-      id: string;
-      label: string;
-      impact: string;
-      scheduleShift: number;
-      resourceMove?: string;
-    }[];
-  }[];
-  ceoReport: string;
-}
 
 // 시연용 목업 데이터 — Firebase 데이터 없이 대시보드를 채운다.
 const MOCK_ANALYSIS: AnalysisData = {
@@ -262,8 +227,15 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [files, setFiles] = useState<{ id: string; name: string; url: string; mimeType: string }[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analysisData, setAnalysisData] = useState<AnalysisData | null>(null);
-  const [activeTab, setActiveTab] = useState<'steerco' | 'resources' | 'ceoreport' | 'upload'>('upload');
+  const [savedAnalysis, setAnalysisData] = useState<AnalysisData | null>(null);
+  const [isDemo, setIsDemo] = useState(false);
+  const analysisData = isDemo ? MOCK_ANALYSIS : savedAnalysis;
+  const [activeTab, setActiveTab] = useState<PMOTab>('home');
+  const openDemo = () => { setIsDemo(true); setSelectedOptions({}); setActiveTab('home'); };
+  const navigate = (tab: PMOTab, agendaId?: string) => {
+    setActiveTab(tab);
+    if (agendaId) window.setTimeout(() => document.getElementById(`agenda-${agendaId}`)?.focus(), 250);
+  };
   const [pdcaTab, setPdcaTab] = useState<'plan' | 'do' | 'check' | 'act'>('plan');
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -375,6 +347,7 @@ export default function App() {
   };
 
   const uploadFiles = async (newFiles: File[]) => {
+    if (isDemo) return;
     if (!user) {
       setError("로그인이 필요합니다.");
       return;
@@ -440,6 +413,7 @@ export default function App() {
   };
 
   const clearAllData = async () => {
+    if (isDemo) return;
     if (!user) return;
     if (!confirm("모든 데이터를 삭제하시겠습니까?")) return;
     
@@ -560,7 +534,7 @@ export default function App() {
         if (item.options.length > 0) initialOptions[item.id] = item.options[0].id;
       });
       setSelectedOptions(initialOptions);
-      setActiveTab('steerco');
+      setActiveTab('home');
 
     } catch (err: any) {
       console.error("Analysis error details:", err);
@@ -608,16 +582,16 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#0A0A0B] text-slate-300">
       {/* Header */}
       <header className="border-b border-slate-800 bg-[#0A0A0B]/80 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap gap-3 items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-indigo-600 rounded-lg flex items-center justify-center shadow-lg shadow-indigo-900/20">
               <Activity className="text-white w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-white">전략적 PMO 대시보드</h1>
+              <h1 className="text-lg font-bold tracking-tight text-white">PMO 운영실</h1>
               <div className="flex items-center gap-2">
-                <p className="text-[10px] font-mono text-indigo-400 uppercase tracking-widest">Enterprise Innovation Suite</p>
-                <span className="text-[8px] bg-indigo-900/50 text-indigo-300 px-1 rounded border border-indigo-800/50">v2.0-FIREBASE</span>
+                <p className="text-[10px] font-mono text-indigo-400 uppercase tracking-widest">프로젝트 통제 · 이슈 대응 · 경영 보고</p>
+                
               </div>
             </div>
           </div>
@@ -653,17 +627,17 @@ export default function App() {
             )}
             
             <button
-              onClick={() => { setAnalysisData(MOCK_ANALYSIS); setActiveTab('steerco'); }}
+              onClick={() => isDemo ? (setIsDemo(false), setSelectedOptions({}), setActiveTab('home')) : openDemo()}
               title="시연용 샘플 데이터로 대시보드 채우기"
               className="flex items-center gap-2 px-4 py-2 text-white text-xs font-bold rounded-lg transition-all shadow-lg bg-violet-600 hover:bg-violet-500"
             >
               <Activity className="w-4 h-4" />
-              <span className="hidden md:inline">데모 데이터</span>
+              <span className="hidden md:inline">{isDemo ? '실제 자료로 돌아가기' : '데모 보기'}</span>
             </button>
 
             <button
-              onClick={analyzeProject}
-              disabled={isAnalyzing || isUploading || files.length === 0}
+              onClick={() => { if (!isDemo) void analyzeProject(); }}
+              disabled={isDemo || isAnalyzing || isUploading || files.length === 0}
               className={cn(
                 "flex items-center gap-2 px-4 py-2 text-white text-xs font-bold rounded-lg transition-all shadow-lg",
                 (isAnalyzing || isUploading) ? "bg-indigo-600 animate-pulse" :
@@ -695,6 +669,12 @@ export default function App() {
         </div>
       </header>
 
+
+      <nav aria-label="PMO 주요 업무" className="border-b border-slate-800 bg-slate-950/60"><div className="max-w-7xl mx-auto flex overflow-x-auto px-4 gap-1">
+        {([{id:'home',label:'운영 현황'},{id:'steerco',label:'의사결정'},{id:'resources',label:'자원·일정'},{id:'ceoreport',label:'경영 보고'},{id:'upload',label:'자료 관리'}] as {id:PMOTab;label:string}[]).map(tab => <button key={tab.id} aria-current={activeTab === tab.id ? 'page' : undefined} disabled={!analysisData && tab.id !== 'home' && tab.id !== 'upload'} title={!analysisData && tab.id !== 'home' && tab.id !== 'upload' ? '자료 분석 후 이용할 수 있습니다' : undefined} onClick={() => navigate(tab.id)} className={`shrink-0 px-5 py-4 text-sm border-b-2 disabled:opacity-40 ${activeTab === tab.id ? 'text-teal-300 border-teal-400' : 'border-transparent hover:text-white'}`}>{tab.label}</button>)}
+      </div></nav>
+      {isDemo && <div role="status" className="bg-amber-400/10 text-amber-200 text-sm text-center p-3">예시 데이터 시연 중 · 실제 프로젝트의 상태가 아닙니다. <button className="underline ml-3" onClick={() => {setIsDemo(false);setSelectedOptions({});setActiveTab('home');}}>시연 종료</button></div>}
+
       <main className="flex-1 max-w-7xl mx-auto w-full p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Error Message Display */}
         <AnimatePresence>
@@ -716,6 +696,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
+        {activeTab === 'home' ? <div className="lg:col-span-12"><PMOHome data={analysisData} isDemo={isDemo} fileCount={files.length} navigate={navigate} openDemo={openDemo} /></div> : <>
         {/* Left Column: Dashboard (Fixed Sidebar style) */}
         <div className="lg:col-span-4 space-y-6">
           {analysisData ? (
@@ -903,29 +884,6 @@ export default function App() {
                 </motion.div>
               ) : analysisData && activeTab !== 'upload' ? (
                 <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex-1 flex flex-col">
-                  {/* Tabs */}
-                  <div className="flex border-b border-slate-800 bg-slate-900/50">
-                    {[
-                      { id: 'steerco', label: '의사결정 아젠다', icon: ShieldAlert },
-                      { id: 'resources', label: '리소스 시뮬레이션', icon: Loader2 },
-                      { id: 'ceoreport', label: '전략 보고서', icon: FileText },
-                    ].map((tab) => (
-                      <button
-                        key={tab.id}
-                        onClick={() => setActiveTab(tab.id as any)}
-                        className={cn(
-                          "flex-1 py-4 px-2 flex items-center justify-center gap-2 text-[11px] font-bold uppercase tracking-widest transition-all border-b-2",
-                          activeTab === tab.id 
-                            ? "border-indigo-600 text-white bg-indigo-600/5" 
-                            : "border-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-800/50"
-                        )}
-                      >
-                        <tab.icon className="w-4 h-4" />
-                        <span>{tab.label}</span>
-                      </button>
-                    ))}
-                  </div>
-
                   <div className="flex-1 p-8 overflow-y-auto">
                     {activeTab === 'steerco' && (
                       <div className="space-y-8">
@@ -944,7 +902,7 @@ export default function App() {
 
                         <div className="grid grid-cols-1 gap-6">
                           {analysisData.steerCo.map(item => (
-                            <div key={item.id} className="p-6 bg-slate-900/50 border border-slate-800 rounded-2xl space-y-6">
+                            <div key={item.id} id={`agenda-${item.id}`} tabIndex={-1} className="scroll-mt-48 focus:outline focus:outline-2 focus:outline-teal-400 p-6 bg-slate-900/50 border border-slate-800 rounded-2xl space-y-6">
                               <div className="flex items-start justify-between">
                                 <div className="space-y-1">
                                   <div className="flex items-center gap-2">
@@ -1162,6 +1120,7 @@ export default function App() {
                         </button>
                         <button 
                           onClick={clearAllData}
+                          disabled={isDemo}
                           className="text-xs font-bold text-red-500 uppercase hover:underline"
                         >
                           사용자 데이터 전체 삭제
@@ -1175,7 +1134,7 @@ export default function App() {
                         e.preventDefault();
                         if (e.dataTransfer.files) uploadFiles(Array.from(e.dataTransfer.files));
                       }}
-                      onClick={() => fileInputRef.current?.click()}
+                      onClick={() => { if (!isDemo) fileInputRef.current?.click(); }}
                       className="border-2 border-dashed border-slate-800 rounded-3xl p-16 flex flex-col items-center justify-center gap-4 bg-slate-900/30 hover:bg-slate-900/50 hover:border-indigo-900/50 transition-all cursor-pointer group relative overflow-hidden"
                     >
                       {isUploading && (
@@ -1209,7 +1168,7 @@ export default function App() {
                           </div>
                           <button
                             disabled={isAnalyzing || isUploading}
-                            onClick={analyzeProject}
+                            onClick={() => { if (!isDemo) void analyzeProject(); }}
                             className="px-8 py-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold uppercase tracking-widest shadow-xl shadow-indigo-900/40 transition-all flex items-center justify-center gap-3 whitespace-nowrap"
                           >
                             {(isAnalyzing || isUploading) ? <Loader2 className="w-6 h-6 animate-spin" /> : <Activity className="w-6 h-6" />}
@@ -1243,6 +1202,7 @@ export default function App() {
             </AnimatePresence>
           </div>
         </div>
+        </>}
       </main>
 
       {/* Footer */}
@@ -1252,8 +1212,8 @@ export default function App() {
             © 2026 Strategic Consulting Group. Confidential & Proprietary.
           </p>
           <div className="flex items-center gap-6">
-            <span className="text-[10px] font-mono text-slate-600 uppercase">Security: Enterprise Grade</span>
-            <span className="text-[10px] font-mono text-slate-600 uppercase">Engine: PMO-Insight-V6</span>
+            <span className="text-[10px] font-mono text-slate-600 uppercase">등록 자료와 최근 분석 기준</span>
+            <span className="text-[10px] font-mono text-slate-600 uppercase">분석 제안은 담당자 검토 후 확정</span>
           </div>
         </div>
       </footer>
