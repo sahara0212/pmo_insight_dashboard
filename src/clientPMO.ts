@@ -44,6 +44,11 @@ export type ClientProject = {
     owner: string;
     evidence: string;
   }[];
+  goLiveCriteria?: {
+    name: string;
+    status: "미평가" | "확인필요" | "충족";
+    evidence: string;
+  }[];
   deliverables: {
     id: string;
     name: string;
@@ -155,6 +160,18 @@ export function parseClients(input: unknown): ClientSnapshot {
         t.passed + t.failed > t.total
       )
         throw new Error("테스트 분모와 성공·실패 수량을 확인하세요.");
+    if (
+      p.goLiveCriteria !== undefined &&
+      (!Array.isArray(p.goLiveCriteria) ||
+        p.goLiveCriteria.some(
+          (c) =>
+            !c ||
+            !text(c.name) ||
+            !text(c.evidence) ||
+            !["미평가", "확인필요", "충족"].includes(c.status),
+        ))
+    )
+      throw new Error("오픈 판단 기준을 확인하세요.");
     for (const d of p.deliverables)
       if (
         !d ||

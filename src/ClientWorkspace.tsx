@@ -113,6 +113,17 @@ export default function ClientWorkspace({
       milestones: [],
       issues: [],
       tests: [],
+      goLiveCriteria: [
+        "기능 완성도",
+        "품질 정합성",
+        "이행 준비도",
+        "성능 달성도",
+        "운영 안정성",
+      ].map((name) => ({
+        name,
+        status: "미평가" as const,
+        evidence: "운영자가 근거를 확인한 뒤 평가하세요.",
+      })),
       deliverables: [],
     };
     setDraft((s) => ({ ...s, projects: [...s.projects, p] }));
@@ -346,7 +357,7 @@ export default function ClientWorkspace({
           <div className="rounded-xl border border-amber-900/50 bg-amber-950/15 px-5 py-4">
             <span className="text-amber-200 text-sm font-semibold">
               {badge[project.classification]} · 자료 기준{" "}
-              {project.asOf || "미확인"}
+              {project.asOf || "미확인"} · {project.phase}
             </span>
             <p className="text-xs text-slate-400 mt-2 leading-6">
               {project.summary}
@@ -387,6 +398,54 @@ export default function ClientWorkspace({
               </section>
             ))}
           </div>
+          {(mode === "home" || mode === "steerco") &&
+            !!project.goLiveCriteria?.length && (
+              <section className={panel}>
+                <h3 className="text-lg font-semibold text-white">
+                  오픈 의사결정 · 5대 판단 기준
+                </h3>
+                <p className="text-xs text-slate-500 mt-3 mb-4">
+                  과거 LOS 자료의 관리 틀을 재사용합니다. 실제 판정은 현재
+                  프로젝트의 증빙을 확인해 기록하세요.
+                </p>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  {project.goLiveCriteria.map((criterion, i) => (
+                    <label
+                      key={i}
+                      className="bg-slate-900 rounded-xl p-4 text-sm text-white"
+                    >
+                      {criterion.name}
+                      <select
+                        aria-label={`${criterion.name} 판정`}
+                        className={`${input} mt-3`}
+                        value={criterion.status}
+                        onChange={(e) =>
+                          change({
+                            ...project,
+                            goLiveCriteria: project.goLiveCriteria!.map(
+                              (c, j) =>
+                                j === i
+                                  ? {
+                                      ...c,
+                                      status: e.target.value as typeof c.status,
+                                    }
+                                  : c,
+                            ),
+                          })
+                        }
+                      >
+                        {["미평가", "확인필요", "충족"].map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-slate-500 mt-3 leading-5">
+                        {criterion.evidence}
+                      </p>
+                    </label>
+                  ))}
+                </div>
+              </section>
+            )}
           {(mode === "home" || mode === "resources") && (
             <>
               <section className={panel}>
@@ -812,7 +871,7 @@ export default function ClientWorkspace({
                           target="_blank"
                           rel="noreferrer"
                         >
-                          GitHub 근거 열기 ↗
+                          원문 열기 ↗
                         </a>
                       )}
                     </article>
