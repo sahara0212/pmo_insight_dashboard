@@ -5,6 +5,7 @@ import {
   clientReport,
   parseClients,
   type ClientProject,
+  type ClientMaterial,
   type ClientSnapshot,
 } from "./clientPMO";
 const panel = "rounded-2xl border border-slate-800 bg-[#101720] p-5 md:p-6";
@@ -42,6 +43,7 @@ export default function ClientWorkspace({
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [client, setClient] = useState("");
+  const [preview, setPreview] = useState<ClientMaterial | null>(null);
   const [materialPage, setMaterialPage] = useState(0);
   const [copied, setCopied] = useState("");
   useEffect(() => {
@@ -291,6 +293,33 @@ export default function ClientWorkspace({
             ))}
           </select>
         </label>
+      )}
+      {preview && (
+        <dialog
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
+          }}
+          onCancel={() => setPreview(null)}
+          className="max-w-[95vw] max-h-[95vh] bg-slate-950 text-white rounded-xl p-4 border border-slate-700 backdrop:bg-black/80"
+        >
+          <div className="flex justify-between items-center gap-5 mb-3">
+            <p className="text-sm">{preview.name} · 계정 전용 미리보기</p>
+            <button
+              autoFocus
+              aria-label="사진 확대 닫기"
+              onClick={() => setPreview(null)}
+              className="px-3 py-2 bg-slate-800 rounded-lg"
+            >
+              닫기
+            </button>
+          </div>
+          <img
+            src={preview.preview}
+            alt={preview.name}
+            className="max-h-[80vh] object-contain"
+          />
+          <p className="text-xs text-slate-400 mt-3">{preview.sourceNote}</p>
+        </dialog>
       )}
       {project && metrics && (
         <>
@@ -844,11 +873,20 @@ export default function ClientWorkspace({
                       className="border border-slate-800 p-4 rounded-xl"
                     >
                       {m.preview && (
-                        <img
-                          src={m.preview}
-                          alt={m.name}
-                          className="max-h-56 w-full object-contain mb-3 rounded"
-                        />
+                        <button
+                          className="w-full"
+                          aria-label={`${m.name} 사진 확대`}
+                          onClick={() => setPreview(m)}
+                        >
+                          <img
+                            src={m.preview}
+                            alt={m.name}
+                            className="max-h-56 w-full object-contain mb-3 rounded"
+                          />
+                          <span className="text-xs text-teal-300">
+                            사진 확대 보기
+                          </span>
+                        </button>
                       )}
                       <p className="text-xs text-teal-300">{m.kind}</p>
                       <h4 className="text-sm text-white mt-2">{m.name}</h4>
