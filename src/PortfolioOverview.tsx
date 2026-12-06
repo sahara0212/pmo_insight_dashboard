@@ -1,3 +1,4 @@
+import PortfolioVisuals from "./PortfolioVisuals";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -163,6 +164,7 @@ export default function PortfolioOverview({
           </section>
         ))}
       </div>
+      <PortfolioVisuals snapshot={snapshot} onSelect={setSelected} />
       {(mode === "home" || mode === "steerco") && (
         <div className="grid lg:grid-cols-[1.5fr_1fr] gap-6">
           <section className={panel}>
