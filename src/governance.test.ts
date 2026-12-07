@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseClients, type ClientSnapshot } from "./clientPMO";
 import {
-  answer, auditSummary, changeImpact, defaultTemplate, directiveStatus, periodicReport, requiredDeliverableGaps,
-  riskSummary, scopeDrift, traceability,
+  auditSummary, changeImpact, defaultTemplate, directiveStatus, newAction, parseGovernance, parseTemplate,
+  requiredDeliverableGaps, riskSummary, scopeDrift, traceability,
 } from "./governance";
-import { sampleGovernanceProject } from "./sampleProject";
+import { answer, legalCoverage, lessonsToTemplate, mmReview, periodicReport, securityReview, stakeholderReview, staffingReview, subcontractReview, fpReview } from "./compliance";
+import { FINANCE_TASKS, LEGAL_TASKS } from "./byeolpyo5";
+import { importApms, parseCsv, guessMapping } from "./apms";
+import { sampleFinanceProject, sampleGovernanceProject } from "./sampleProject";
 
 const snapshot = (): ClientSnapshot => ({ kind: "client-pmo-v1", checkedAt: "2026-12-07T00:00:00Z", projects: [sampleGovernanceProject()], template: defaultTemplate() });
 
@@ -19,8 +22,11 @@ test("invalid governance is rejected before saving", () => {
   s.projects[0].governance!.risks[0].probability = 9;
   assert.throws(() => parseClients(s), /발생가능성/);
   const d = snapshot();
-  d.projects[0].governance!.decisions[1].directives[0].id = d.projects[0].governance!.decisions[0].directives[0].id;
-  assert.throws(() => parseClients(d), /지시사항 ID/);
+  d.projects[0].governance!.actions[1].id = d.projects[0].governance!.actions[0].id;
+  assert.throws(() => parseClients(d), /조치 지시 ID/);
+  const a = snapshot();
+  (a.projects[0].governance!.audits[0] as any).recClass = "중대";
+  assert.throws(() => parseClients(a), /필수·협의·권고/);
 });
 
 test("traceability flags requirements whose test area has no test record", () => {
@@ -39,11 +45,13 @@ test("excluded requirements do not count toward coverage", () => {
   assert.equal(t.excluded, 2);
 });
 
-test("overdue directives use the data as-of date, not today", () => {
+test("overdue actions use the data as-of date, not today, across all sources", () => {
   const p = sampleGovernanceProject();
   const d = directiveStatus(p);
-  assert.deepEqual(d.overdue.map((x) => x.id).sort(), ["X-11-1", "X-11-2"]);
+  assert.deepEqual(d.overdue.map((x) => x.id).sort(), ["ACT-R01", "ACT-ST1", "X-11-1", "X-11-2"]);
   assert.equal(d.unconfirmed.length, 1);
+  assert.equal(d.byArea.length, 12);
+  assert.equal(d.byArea.find((x) => x.area === "의사소통관리")!.open, 3);
   p.asOf = null;
   assert.equal(directiveStatus(p).overdue.length, 0);
 });
@@ -66,11 +74,12 @@ test("change impact follows requirement links to tests and deliverables", () => 
   assert.equal(s.pending.length, 1);
 });
 
-test("audit summary counts open, critical and overdue findings", () => {
+test("audit summary uses NIA terms: mandatory, short-term, confirmation", () => {
   const a = auditSummary(sampleGovernanceProject());
-  assert.equal(a.open.length, 3);
-  assert.equal(a.critical.length, 1);
+  assert.equal(a.open.length, 2);
+  assert.equal(a.critical.length, 2);
   assert.deepEqual(a.overdue.map((x) => x.id), ["A-2-03"]);
+  assert.deepEqual(a.unconfirmed.map((x) => x.id), ["A-2-09"]);
 });
 
 test("required deliverable gaps compare template names with registered deliverables", () => {
@@ -85,14 +94,131 @@ test("periodic report carries basis date and evidence", () => {
   assert.match(r, /자료 기준일: 2026-11-30/);
   assert.match(r, /\[기한 경과\] 연계 캐시 설계안 제출/);
   assert.match(r, /근거 변경요청서 CR-07/);
+  // 12개 관리항목 순서, 항목마다 미이행 조치 지시 건수
+  const heads = [...r.matchAll(/^## (\d+)\. (\S+) · 미이행 조치 지시 (\d+)건/gm)].map((m) => m[2]);
+  assert.deepEqual(heads, ["통합관리", "이해관계자관리", "범위관리", "자원관리", "일정관리", "위험관리", "품질관리", "성과관리", "조달관리", "의사소통관리", "변화관리", "보안관리"]);
+  assert.match(r, /## 10\. 의사소통관리 · 미이행 조치 지시 3건\(기한 경과 2\)/);
 });
 
 test("natural language questions route to the right register", () => {
   const p = sampleGovernanceProject();
-  assert.equal(answer(p, "기한이 지난 지시사항은?").rows.length, 2);
+  assert.equal(answer(p, "기한이 지난 지시사항은?").rows.length, 4);
   assert.equal(answer(p, "시험이 연결되지 않은 요구사항은?").rows.length, 2);
   const top = answer(p, "실패가 많은 시험 영역 상위 3개는?");
   assert.deepEqual(top.rows.map((r) => r[0]), ["급여 지급", "외부 연계", "민원 접수"]);
   assert.equal(answer(p, "결정 대기 중인 변경 요청은?").rows.length, 1);
   assert.equal(answer(p, "오늘 날씨는?").intent, "summary");
+});
+
+test("byeolpyo 5 catalog has 3 stages, 12 execution areas and 50 tasks, 9 directive tasks in 8 areas", () => {
+  assert.equal(LEGAL_TASKS.length, 50);
+  assert.equal(new Set(LEGAL_TASKS.map((t) => t.id)).size, 50);
+  assert.equal(new Set(LEGAL_TASKS.filter((t) => t.stage === "집행").map((t) => t.area)).size, 12);
+  assert.equal(LEGAL_TASKS.filter((t) => t.directive).length, 9);
+  assert.equal(new Set(LEGAL_TASKS.filter((t) => t.directive).map((t) => t.area)).size, 8);
+  assert.equal(new Set(FINANCE_TASKS.map((t) => t.id)).size, FINANCE_TASKS.length);
+  for (const t of FINANCE_TASKS) if (t.ruleOf && t.ruleOf !== "MM") assert.ok(LEGAL_TASKS.some((x) => x.id === t.ruleOf), t.id);
+});
+
+test("legal coverage: records win, problems without directives need attention, tailoring excludes", () => {
+  const p = sampleGovernanceProject();
+  const lc = legalCoverage(p, defaultTemplate());
+  const row = (id: string) => lc.rows.find((r) => r.task.id === id)!;
+  assert.equal(lc.total, 50);
+  assert.equal(row("P-INT-1").state, "수행");
+  assert.equal(row("P-INT-1").by, "기록");
+  assert.equal(row("P-INT-2").state, "기록 없음");
+  // 하도급 미승인·계획 초과가 있는데 조치 지시가 없다
+  assert.equal(row("E-PRC-2").state, "점검 필요");
+  // 인력 교체 미승인에 조치 지시가 있고 아직 미이행
+  assert.equal(row("E-RES-3").state, "일부");
+  assert.equal(row("E-INT-4").state, "일부");
+  const t = { ...defaultTemplate(), excludedTasks: ["E-PRC-1", "E-PRC-2"] };
+  const ex = legalCoverage(p, t);
+  assert.equal(ex.excluded, 2);
+  assert.equal(ex.applicable, 48);
+});
+
+test("legacy governance with directives inside decisions migrates to shared actions", () => {
+  const g: any = parseGovernance({
+    requirements: [], risks: [], changes: [], baselines: [],
+    decisions: [{ id: "D1", meeting: "주간", date: "2026-01-02", title: "결정", decision: "", evidence: "회의록", directives: [{ id: "X1", task: "지시", owner: "", due: null, status: "진행", evidence: "회의록" }] }],
+    audits: [{ id: "A1", round: "1차", area: "보안", viewpoint: "절차", title: "지적", severity: "중대", plan: "", owner: "", due: null, status: "확인완료", requirementIds: [], deliverableIds: [], evidence: "감리" }],
+  });
+  assert.equal(g.actions[0].source.kind, "decision");
+  assert.equal(g.actions[0].taskId, "E-COM-3");
+  assert.equal(g.decisions[0].directives, undefined);
+  assert.equal(g.audits[0].recClass, "필수");
+  assert.equal(g.audits[0].status, "조치완료");
+  assert.equal(g.audits[0].confirmed, true);
+  const t = parseTemplate({ ...defaultTemplate(), modules: { trace: false, directives: false }, excludedTasks: undefined, subcontractLimit: undefined });
+  assert.equal(t.modules.actions, false);
+  assert.equal(t.modules.legal, true);
+  assert.equal(t.subcontractLimit, 50);
+});
+
+test("N1 FP variance, N2 staffing, N3 subcontracts, N4 security, N6 stakeholders", () => {
+  const p = sampleGovernanceProject();
+  const f = fpReview(p);
+  assert.equal(f.designRate, 11.5);
+  assert.equal(f.needsBasis, false);
+  const s = staffingReview(p);
+  assert.deepEqual(s.gradeShort.map((x) => x.id), ["S-03"]);
+  assert.deepEqual(s.unapproved.map((x) => x.id), ["S-04"]);
+  const sub = subcontractReview(p, defaultTemplate());
+  assert.equal(sub.actualRatio, 31);
+  assert.equal(sub.overLimit, false);
+  assert.equal(subcontractReview(p, { ...defaultTemplate(), subcontractLimit: 30 }).overLimit, true);
+  const sec = securityReview(p);
+  assert.equal(sec.weak.length, 2);
+  assert.equal(sec.openWeakness, 23);
+  const sh = stakeholderReview(p);
+  assert.deepEqual(sh.concerned.map((x) => x.id), ["SH-02"]);
+  assert.equal(sh.rejectedNoReason.length, 1);
+  assert.deepEqual(sh.lateActivities.map((x) => x.id), ["CA-2"]);
+});
+
+test("N5 reusable lessons flow into the template checklist once", () => {
+  const p = sampleGovernanceProject();
+  const t = lessonsToTemplate(defaultTemplate(), p.governance!.lessons);
+  assert.equal(t.checklist.length, defaultTemplate().checklist.length + 2);
+  assert.equal(lessonsToTemplate(t, p.governance!.lessons).checklist.length, t.checklist.length);
+});
+
+test("finance profile manages by M/M and uses the finance catalog", () => {
+  const p = sampleFinanceProject();
+  const s = parseClients({ kind: "client-pmo-v1", checkedAt: "2026-12-07T00:00:00Z", projects: [p] });
+  assert.equal(s.projects[0].domain, "finance");
+  const m = mmReview(p);
+  assert.equal(m.planMM, 40);
+  assert.equal(m.actualMM, 36.8);
+  assert.deepEqual(m.over.map((r) => r.role), ["연계 개발"]);
+  assert.equal(m.actualCost, 1450 * 10 + 1200 * 7.5 + 900 * 10.5 + 1200 * 4 + 850 * 4.8);
+  const lc = legalCoverage(p, defaultTemplate());
+  assert.equal(lc.total, FINANCE_TASKS.length);
+  assert.equal(lc.rows.find((r) => r.task.id === "FE-INT-4")!.state, "점검 필요");
+  assert.equal(lc.rows.find((r) => r.task.id === "FP-INT-2")!.by, "기록");
+  assert.ok(p.governance!.actions.every((a) => a.taskId === null || a.taskId.startsWith("F")));
+  assert.equal(newAction(p, "staff", "S-04", "교체", "승인 요청").taskId, "FE-RES-3");
+  const r = periodicReport(p, defaultTemplate());
+  assert.match(r, /투입공수: 실적 36.8\/40M\/M/);
+  assert.doesNotMatch(r, /기능점수:/);
+  assert.equal(answer(p, "역할별 M/M 실적은?", defaultTemplate()).intent, "mm");
+});
+
+test("APMS import maps exported columns, upserts its own rows and never overwrites manual rows", () => {
+  const rows = parseCsv('\uFEFF요구사항ID,요구사항명,상태\nSFR-001,"민원, 접수 개선",분석\nAPMS-9,신규 요구,식별\n,빈 ID,식별\n');
+  assert.equal(rows.length, 3);
+  const map = guessMapping("requirements", Object.keys(rows[0]));
+  assert.equal(map.id, "요구사항ID");
+  assert.equal(map.title, "요구사항명");
+  const p = sampleGovernanceProject();
+  const r = importApms(p, "requirements", rows, map, "2026-12-01");
+  assert.equal(r.added, 1);
+  assert.equal(r.skipped, 2); // 빈 ID 1 + 직접 입력한 SFR-001 1
+  const added = r.project.governance!.requirements.find((x) => x.id === "APMS-9")!;
+  assert.equal(added.evidence, "APMS:APMS-9 (2026-12-01 내보내기)");
+  const again = importApms(r.project, "requirements", [{ 요구사항ID: "APMS-9", 요구사항명: "신규 요구(수정)", 상태: "설계" }], map, null);
+  assert.equal(again.updated, 1);
+  assert.equal(again.project.governance!.requirements.find((x) => x.id === "APMS-9")!.status, "설계");
 });

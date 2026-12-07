@@ -1,4 +1,5 @@
 import { parseGovernance, parseTemplate, type Governance, type MethodTemplate } from "./governance";
+import type { Domain } from "./byeolpyo5";
 export type ClientMaterial = {
   id: string;
   name: string;
@@ -32,6 +33,8 @@ export type ClientProject = {
   client: string;
   classification: "client" | "sample" | "reference";
   phase: string;
+  // 관리 영역: 공공(별표 5·FP 기준) 또는 금융(M/M 기준). 없으면 공공으로 본다.
+  domain?: Domain;
   asOf: string | null;
   summary: string;
   materials: ClientMaterial[];
@@ -184,9 +187,11 @@ export function parseClients(input: unknown): ClientSnapshot {
         !["미확인", "작성중", "검토중", "승인"].includes(d.status)
       )
         throw new Error("산출물 정보가 올바르지 않습니다.");
-    if (p.governance !== undefined) parseGovernance(p.governance);
+    if (p.domain !== undefined && p.domain !== "public" && p.domain !== "finance")
+      throw new Error("관리 영역은 공공 또는 금융이어야 합니다.");
+    if (p.governance !== undefined) p.governance = parseGovernance(p.governance);
   }
-  if (data.template !== undefined) parseTemplate(data.template);
+  if (data.template !== undefined) data.template = parseTemplate(data.template);
   return data;
 }
 export function clientMetrics(project: ClientProject) {

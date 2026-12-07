@@ -230,15 +230,22 @@ const resizeImage = (blob: Blob, maxWidth = 1280, maxHeight = 1280): Promise<str
 
 const TABS: {id:PMOTab;label:string}[] = [
   {id:'home',label:'운영 현황'},
+  {id:'legal',label:'관리 기준 현황'},
+  {id:'actions',label:'조치 지시'},
   {id:'trace',label:'요구사항 추적'},
-  {id:'directives',label:'결정·지시 이행'},
   {id:'risks',label:'위험·변경'},
   {id:'audit',label:'감리 대응'},
+  {id:'fp',label:'FP·M/M·성과'},
+  {id:'staffing',label:'인력·조달'},
+  {id:'security',label:'보안·개인정보'},
+  {id:'stakeholders',label:'이해관계자·변화'},
+  {id:'lessons',label:'교훈'},
   {id:'report',label:'정기보고'},
   {id:'ask',label:'질의'},
   {id:'steerco',label:'오픈 의사결정'},
   {id:'resources',label:'일정·테스트'},
   {id:'ceoreport',label:'경영 보고'},
+  {id:'apms',label:'APMS 연동'},
   {id:'template',label:'방법론 템플릿'},
   {id:'connect',label:'자료 연결'},
   {id:'upload',label:'현장 자료'},
@@ -624,7 +631,7 @@ export default function App() {
             <div>
               <h1 className="text-lg font-bold tracking-tight text-white">{clientData?.template?.brand || 'PMO Insight'}</h1>
               <div className="flex items-center gap-2">
-                <p className="text-[10px] font-mono text-indigo-400 uppercase tracking-widest">요구사항 추적 · 지시 이행 · 위험 · 감리 대응 · 정기보고</p>
+                <p className="text-[10px] font-mono text-indigo-400 uppercase tracking-widest">APMS 위 AI 분석·보고 계층 · 공공(별표 5) · 금융(M/M)</p>
                 
               </div>
             </div>

@@ -1,4 +1,5 @@
 import type { ClientProject } from "./clientPMO";
+import { financeEquivalent } from "./byeolpyo5";
 
 // 시연용 가상 사업. 실제 기관·사업과 무관하며 classification을 sample로 고정해 실적과 합산하지 않는다.
 export function sampleGovernanceProject(): ClientProject {
@@ -9,7 +10,7 @@ export function sampleGovernanceProject(): ClientProject {
     classification: "sample",
     phase: "통합시험",
     asOf: "2026-11-30",
-    summary: "시연용 가상 사업입니다. 요구사항 추적, 지시 이행, 위험·변경, 감리 대응, 정기보고, 자연어 질의 기능을 보여주기 위한 예시 데이터입니다.",
+    summary: "시연용 가상 사업입니다. 별표 5 세부업무 수행 현황, 조치 지시, 요구사항 추적, 위험·변경, 감리 대응, 기능점수, 인력·하도급, 보안, 이해관계자, 교훈, 정기보고, 자연어 질의를 보여주기 위한 예시 데이터입니다.",
     materials: [],
     milestones: [
       { id: "m1", name: "분석 단계 종료", start: "2026-03-02", finish: "2026-05-29", owner: "수행사 PM", status: "완료", evidence: "주간보고 2026-05-29" },
@@ -68,28 +69,109 @@ export function sampleGovernanceProject(): ClientProject {
         { id: "CR-05", title: "급여 산정 기준 개정 반영", requester: "급여팀", reason: "2026년 지침 개정", requirementIds: ["SFR-014"], scheduleDays: 5, effortMM: 1.5, status: "승인", decidedOn: "2026-10-15", evidence: "변경관리위원회 10/15" },
       ],
       decisions: [
-        {
-          id: "D-11", meeting: "주간 사업관리 회의", date: "2026-11-20", title: "외부 연계 성능 개선", decision: "연계 캐시 적용과 연계기관 협의를 병행",
-          directives: [
-            { id: "X-11-1", task: "연계 캐시 설계안 제출", owner: "연계팀장", due: "2026-11-27", status: "진행", evidence: "회의록 11/20" },
-            { id: "X-11-2", task: "연계기관 담당자 협의 일정 확정", owner: "발주기관 사업담당", due: "2026-11-25", status: "미착수", evidence: "회의록 11/20" },
-          ], evidence: "회의록 11/20",
-        },
-        {
-          id: "D-12", meeting: "운영위원회(SteerCo)", date: "2026-11-24", title: "현업 시험 인력 보강", decision: "부서별 시험 인원 1명 추가 지정",
-          directives: [
-            { id: "X-12-1", task: "부서별 시험 담당자 명단 제출", owner: "발주기관 사업담당", due: "2026-12-02", status: "진행", evidence: "운영위원회 결과 공문" },
-            { id: "X-12-2", task: "추가 인원 시험 교육 실시", owner: "품질팀", due: "2026-12-04", status: "이행완료", evidence: "교육 참석부" },
-          ], evidence: "운영위원회 결과 공문",
-        },
+        { id: "D-11", meeting: "주간 사업관리 회의", date: "2026-11-20", title: "외부 연계 성능 개선", decision: "연계 캐시 적용과 연계기관 협의를 병행", evidence: "회의록 11/20" },
+        { id: "D-12", meeting: "운영위원회(SteerCo)", date: "2026-11-24", title: "현업 시험 인력 보강", decision: "부서별 시험 인원 1명 추가 지정", evidence: "운영위원회 결과 공문" },
+      ],
+      actions: [
+        { id: "X-11-1", area: "의사소통관리", taskId: "E-COM-3", source: { kind: "decision", refId: "D-11" }, basis: "주간 사업관리 회의 결정: 외부 연계 성능 개선", task: "연계 캐시 설계안 제출", target: "수행사", owner: "연계팀장", issuedOn: "2026-11-20", due: "2026-11-27", status: "진행", evidence: "회의록 11/20" },
+        { id: "X-11-2", area: "의사소통관리", taskId: "E-COM-3", source: { kind: "decision", refId: "D-11" }, basis: "주간 사업관리 회의 결정: 외부 연계 성능 개선", task: "연계기관 담당자 협의 일정 확정", target: "발주기관", owner: "발주기관 사업담당", issuedOn: "2026-11-20", due: "2026-11-25", status: "미착수", evidence: "회의록 11/20" },
+        { id: "X-12-1", area: "의사소통관리", taskId: "E-COM-3", source: { kind: "decision", refId: "D-12" }, basis: "운영위원회 결정: 현업 시험 인력 보강", task: "부서별 시험 담당자 명단 제출", target: "발주기관", owner: "발주기관 사업담당", issuedOn: "2026-11-24", due: "2026-12-02", status: "진행", evidence: "운영위원회 결과 공문" },
+        { id: "X-12-2", area: "의사소통관리", taskId: "E-COM-3", source: { kind: "decision", refId: "D-12" }, basis: "운영위원회 결정: 현업 시험 인력 보강", task: "추가 인원 시험 교육 실시", target: "수행사", owner: "품질팀", issuedOn: "2026-11-24", due: "2026-12-04", status: "이행완료", evidence: "교육 참석부" },
+        { id: "ACT-R01", area: "위험관리", taskId: "E-RSK-4", source: { kind: "risk", refId: "R-01" }, basis: "위험 R-01 점수 20(높음), 트리거 근접", task: "연계 성능 개선 일정표와 주간 응답시간 측정 결과 제출", target: "수행사", owner: "연계팀장", issuedOn: "2026-11-21", due: "2026-11-28", status: "진행", evidence: "위험관리 회의 11/20" },
+        { id: "ACT-ST1", area: "자원관리", taskId: "E-RES-3", source: { kind: "staff", refId: "S-04" }, basis: "DB 설계자 교체, 발주기관 승인 전", task: "교체 인력 경력증명서와 인력변경 승인요청서 제출", target: "수행사", owner: "수행사 PM", issuedOn: "2026-11-18", due: "2026-11-25", status: "미착수", evidence: "인력 투입 현황 11월" },
+        { id: "ACT-SC1", area: "보안관리", taskId: "E-SEC-2", source: { kind: "security", refId: "SEC-03" }, basis: "개인정보 파기 절차 점검 미흡", task: "시험 데이터 내 실명 개인정보 마스킹 후 결과 보고", target: "수행사", owner: "보안팀", issuedOn: "2026-11-26", due: "2026-12-03", status: "진행", evidence: "보안 점검표 11월" },
+        { id: "ACT-ML1", area: "일정관리", taskId: "E-SCH-2", source: { kind: "milestone", refId: "m3" }, basis: "통합시험 2차 결함 조치 지연(급여 지급 실패 32건)", task: "급여 지급 결함 조치 계획과 재시험 일정 제출", target: "수행사", owner: "업무2팀", issuedOn: "2026-11-27", due: "2026-12-04", status: "미착수", evidence: "통합시험 결과서 시트3" },
+        { id: "ACT-SH1", area: "이해관계자관리", taskId: "E-STK-2", source: { kind: "stakeholder", refId: "SH-02" }, basis: "급여팀 의견 검토 지연", task: "급여 명세서 양식 변경 의견의 반영 여부 회신", target: "수행사", owner: "수행사 PM", issuedOn: "2026-11-25", due: "2026-12-05", status: "미착수", evidence: "현업 간담회 11/24" },
       ],
       audits: [
-        { id: "A-2-03", round: "설계단계 감리", area: "사업관리", viewpoint: "산출물", title: "요구사항 추적표에 시험 항목 연결 누락", severity: "보통", plan: "추적표 보완 후 PMO 검토", owner: "수행사 PM", due: "2026-11-15", status: "조치계획", requirementIds: ["PER-002", "DAR-001"], deliverableIds: ["d3"], evidence: "설계감리 보고서 p.22" },
-        { id: "A-2-07", round: "설계단계 감리", area: "데이터베이스", viewpoint: "절차", title: "데이터 전환 검증 기준 미정의", severity: "중대", plan: "전환 검증 기준서 작성", owner: "전환팀장", due: "2026-12-10", status: "지적", requirementIds: ["DAR-001"], deliverableIds: ["d8"], evidence: "설계감리 보고서 p.35" },
-        { id: "A-2-09", round: "설계단계 감리", area: "보안", viewpoint: "산출물", title: "개인정보 조회 이력 보관 기간 명시 필요", severity: "경미", plan: "보안 설계서 개정", owner: "보안팀", due: "2026-10-30", status: "조치완료", requirementIds: ["SER-005"], deliverableIds: ["d4"], evidence: "설계감리 보고서 p.41" },
+        { id: "A-2-03", round: "설계단계 감리", stage: "설계", area: "사업관리", viewpoint: "산출물", title: "요구사항 추적표에 시험 항목 연결 누락", recClass: "필수", term: "단기", plan: "추적표 보완 후 PMO 검토", owner: "수행사 PM", due: "2026-11-15", status: "조치중", confirmed: false, requirementIds: ["PER-002", "DAR-001"], deliverableIds: ["d3"], evidence: "설계감리 보고서 p.22" },
+        { id: "A-2-07", round: "설계단계 감리", stage: "설계", area: "데이터베이스", viewpoint: "절차", title: "데이터 전환 검증 기준 미정의", recClass: "필수", term: "단기", plan: "전환 검증 기준서 작성", owner: "전환팀장", due: "2026-12-10", status: "조치중", confirmed: false, requirementIds: ["DAR-001"], deliverableIds: ["d8"], evidence: "설계감리 보고서 p.35" },
+        { id: "A-2-09", round: "설계단계 감리", stage: "설계", area: "보안", viewpoint: "산출물", title: "개인정보 조회 이력 보관 기간 명시 필요", recClass: "권고", term: "장기", plan: "보안 설계서 개정", owner: "보안팀", due: "2026-10-30", status: "조치완료", confirmed: false, requirementIds: ["SER-005"], deliverableIds: ["d4"], evidence: "설계감리 보고서 p.41" },
       ],
       baselines: [
         { version: "v1.0", approvedOn: "2026-03-20", scopeCount: 6, finish: "2027-01-25", budgetMM: 420, evidence: "사업수행계획서 승인" },
+      ],
+      fp: [
+        { id: "FP-C", point: "계약", date: "2026-02-20", total: 3120, method: "간이법", evidence: "사업 대가 산정서" },
+        { id: "FP-D", point: "설계", date: "2026-07-10", total: 3480, method: "정통법", evidence: "설계단계 FP 산정 보고서" },
+      ],
+      staff: [
+        { id: "S-01", name: "김PM", role: "사업관리(PM)", reqGrade: "특급", grade: "특급", planMM: 10, actualMM: 10, rate: 1450, status: "투입", changedOn: null, replacement: "", approval: "해당없음", evidence: "인력 투입 현황 11월" },
+        { id: "S-02", name: "이아키", role: "아키텍처", reqGrade: "고급", grade: "고급", planMM: 8, actualMM: 7.5, rate: 1200, status: "투입", changedOn: null, replacement: "", approval: "해당없음", evidence: "인력 투입 현황 11월" },
+        { id: "S-03", name: "박연계", role: "연계 개발", reqGrade: "고급", grade: "중급", planMM: 9, actualMM: 9, rate: 900, status: "투입", changedOn: null, replacement: "", approval: "해당없음", evidence: "인력 투입 현황 11월" },
+        { id: "S-04", name: "최DB", role: "DB 설계", reqGrade: "고급", grade: "고급", planMM: 7, actualMM: 4, rate: 1200, status: "교체", changedOn: "2026-11-15", replacement: "정DB(고급)", approval: "미승인", evidence: "인력 투입 현황 11월" },
+        { id: "S-05", name: "한품질", role: "품질 관리", reqGrade: "중급", grade: "중급", planMM: 6, actualMM: 4.8, rate: 850, status: "투입", changedOn: null, replacement: "", approval: "해당없음", evidence: "인력 투입 현황 11월" },
+      ],
+      subcontracts: [
+        { id: "SUB-1", vendor: "가상연계솔루션(주)", scope: "외부기관 연계 모듈 개발", plannedRatio: 18, actualRatio: 22, plannedAmount: 540, actualAmount: 660, approval: "승인", status: "이행중", evidence: "하도급 계획서·대금지급 내역" },
+        { id: "SUB-2", vendor: "가상데이터(주)", scope: "데이터 전환 도구", plannedRatio: 9, actualRatio: 9, plannedAmount: 270, actualAmount: 180, approval: "미승인", status: "이행중", evidence: "하도급 계획서" },
+      ],
+      security: [
+        { id: "SEC-01", category: "보안", item: "개발 서버 외부 반출 통제(USB·메일)", status: "이행", checkedOn: "2026-11-26", evidence: "보안 점검표 11월" },
+        { id: "SEC-02", category: "보안", item: "소스코드 보안약점 진단 및 조치", status: "미흡", checkedOn: "2026-11-26", evidence: "보안약점 진단 결과서" },
+        { id: "SEC-03", category: "개인정보", item: "시험 데이터 개인정보 비식별 처리", status: "미흡", checkedOn: "2026-11-26", evidence: "보안 점검표 11월" },
+        { id: "SEC-04", category: "개인정보", item: "개인정보 영향평가 개선사항 반영", status: "미점검", checkedOn: null, evidence: "영향평가 보고서" },
+        { id: "SEC-05", category: "보안", item: "참여 인력 보안서약서 징구", status: "이행", checkedOn: "2026-11-26", evidence: "보안서약서 철" },
+      ],
+      scans: [
+        { id: "SCAN-1", tool: "소스코드 정적분석 도구", date: "2026-11-20", found: 64, fixed: 41, evidence: "보안약점 진단 결과서 1차" },
+      ],
+      lessons: [
+        { id: "L-01", phase: "분석", kind: "교훈", title: "현업 인터뷰는 업무 담당자와 결재권자를 분리", detail: "결재권자 동석 시 실제 업무 예외 사항이 누락되어 설계 단계에서 요구사항 12건이 추가됨", reusable: true, evidence: "분석단계 종료 회고" },
+        { id: "L-02", phase: "설계", kind: "위험·쟁점", title: "연계기관 성능 기준은 착수 시 합의", detail: "연계 응답 기준이 없어 통합시험에서 책임 소재 논쟁 발생", reusable: true, evidence: "위험관리 회의 11/20" },
+        { id: "L-03", phase: "설계", kind: "방법론", title: "추적표에 시험 영역 열을 필수로", detail: "설계감리 지적 A-2-03 재발 방지", reusable: false, evidence: "설계감리 보고서 p.22" },
+      ],
+      stakeholders: [
+        { id: "SH-01", name: "사업담당 과장", org: "발주기관 정보화팀", influence: 5, interest: 5, stance: "지지", opinions: [{ id: "OP-1", date: "2026-11-10", text: "개통 전 리허설 3회 요청", status: "반영", reason: "", evidence: "주간회의 11/10" }], evidence: "이해관계자 등록부" },
+        { id: "SH-02", name: "급여팀장", org: "발주기관 급여팀", influence: 4, interest: 5, stance: "우려", opinions: [{ id: "OP-2", date: "2026-11-24", text: "급여 명세서 양식을 기존과 동일하게 유지", status: "검토중", reason: "", evidence: "현업 간담회 11/24" }, { id: "OP-3", date: "2026-10-12", text: "소급 계산 화면 추가", status: "미반영", reason: "", evidence: "현업 간담회 10/12" }], evidence: "이해관계자 등록부" },
+        { id: "SH-03", name: "민원팀 주무관", org: "발주기관 민원팀", influence: 2, interest: 4, stance: "중립", opinions: [], evidence: "이해관계자 등록부" },
+      ],
+      changeActivities: [
+        { id: "CA-1", stage: "집행", kind: "교육", title: "현업 시험 담당자 교육", target: "부서별 시험 담당자", due: "2026-11-28", status: "완료", evidence: "교육 참석부" },
+        { id: "CA-2", stage: "집행", kind: "변화관리", title: "급여 업무 변경 사항 설명회", target: "급여팀", due: "2026-11-27", status: "계획", evidence: "변화관리 계획서" },
+        { id: "CA-3", stage: "사후관리", kind: "홍보", title: "개통 안내 및 사용자 매뉴얼 배포", target: "전 직원", due: "2027-01-20", status: "계획", evidence: "변화관리 계획서" },
+      ],
+      kpis: [
+        { id: "K-1", stage: "기획", name: "민원 처리 기간 단축", unit: "일", target: 3, actual: null, higherIsBetter: false, evidence: "사업계획서 성과지표" },
+        { id: "K-2", stage: "집행", name: "통합시험 통과율", unit: "%", target: 95, actual: 89.6, higherIsBetter: true, evidence: "통합시험 결과서" },
+        { id: "K-3", stage: "사후관리", name: "개통 후 1개월 장애 건수", unit: "건", target: 5, actual: null, higherIsBetter: false, evidence: "성과관리 계획서" },
+      ],
+      taskRecords: [
+        { taskId: "P-INT-1", status: "수행", date: "2025-11-14", evidence: "사업계획서 검토 의견서" },
+        { taskId: "P-INT-3", status: "수행", date: "2025-12-19", evidence: "제안요청서 검토 의견서" },
+        { taskId: "P-INT-4", status: "수행", date: "2026-02-13", evidence: "기술협상 결과서" },
+      ],
+    },
+  };
+}
+
+// 금융 프로필 시연 사업: M/M 기준. 같은 관리 대장 구조에 금융 관리 기준(FINANCE_TASKS)을 적용한다.
+export function sampleFinanceProject(): ClientProject {
+  const p = sampleGovernanceProject();
+  const g = p.governance!;
+  return {
+    ...p,
+    id: `sample-fin-${crypto.randomUUID()}`,
+    name: "가나다은행 차세대 여신시스템 (시연)",
+    client: "가상 금융회사 · IT PMO",
+    domain: "finance",
+    summary: "시연용 가상 금융권 사업입니다. 사업 규모와 대가를 M/M으로 관리하고, 금융 관리 기준(전자금융감독규정·신용정보법 점검 포함)으로 PMO 업무를 판정합니다.",
+    governance: {
+      ...g,
+      fp: [],
+      // 연계 개발은 계획 9M/M 대비 10.5M/M 투입(116.7%), 금융 프로필의 계획 초과 점검 시연용
+      staff: g.staff.map((x) => (x.id === "S-03" ? { ...x, actualMM: 10.5 } : x)),
+      actions: g.actions.map((a) => ({ ...a, taskId: a.taskId ? financeEquivalent(a.taskId) : null })),
+      subcontracts: g.subcontracts.map((x) => ({ ...x, scope: `${x.scope}(외부주문)` })),
+      security: [
+        ...g.security,
+        { id: "SEC-06", category: "보안", item: "정보보호 부서 보안성 검토 의견 반영(신규 대출 비대면 채널)", status: "미점검", checkedOn: null, evidence: "보안성 검토 의뢰서" },
+        { id: "SEC-07", category: "개인정보", item: "개인신용정보 접근권한 최소화 및 접속기록 점검", status: "이행", checkedOn: "2026-11-26", evidence: "접속기록 점검 결과" },
+      ],
+      taskRecords: [
+        { taskId: "FP-INT-1", status: "수행", date: "2025-10-30", evidence: "IT위원회 사업 승인" },
+        { taskId: "FP-INT-2", status: "수행", date: "2025-11-20", evidence: "M/M 사업비 산정서" },
+        { taskId: "FE-QLT-2", status: "진행", date: "2026-11-25", evidence: "프로그램 이관 체크리스트 11월" },
       ],
     },
   };

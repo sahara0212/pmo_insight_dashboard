@@ -36,4 +36,4 @@ export interface AnalysisData {
   ceoReport: string;
 }
 
-export type PMOTab = "connect" | "home" | "steerco" | "resources" | "ceoreport" | "upload" | "trace" | "directives" | "risks" | "audit" | "report" | "ask" | "template";
+export type PMOTab = "connect" | "home" | "steerco" | "resources" | "ceoreport" | "upload" | "legal" | "actions" | "trace" | "risks" | "audit" | "fp" | "staffing" | "security" | "stakeholders" | "lessons" | "report" | "ask" | "template" | "apms";

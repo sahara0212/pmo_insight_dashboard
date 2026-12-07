@@ -1,23 +1,84 @@
-// PMO 관리 대장: 공공 PMO 규정(전자정부사업관리 위탁에 관한 규정 제14조)과
-// PMO 자격 방법론에서 요구하는 관리 영역 중 기존 화면에 없던 부분을 담는다.
+// PMO 관리 대장: 「전자정부사업관리 위탁에 관한 규정」(행정안전부고시 제2024-54호) 제14조·별표 5의
+// 3단계·12개 관리항목·50개 세부업무를 기준으로 관리 기록을 담는다.
 // 모든 판정은 프로젝트의 자료 기준일(asOf)을 기준으로 하며, 근거 없는 추정을 만들지 않는다.
+import { ALL_TASKS, AREAS, STAGES, financeEquivalent, type Area, type Domain, type Stage } from "./byeolpyo5";
 
 export const REQ_KINDS = ["기능", "비기능", "보안", "성능", "데이터"] as const;
 export const REQ_STATUS = ["식별", "분석", "설계", "구현", "시험", "완료", "제외"] as const;
 export const RISK_STRATEGY = ["회피", "전가", "완화", "수용"] as const;
 export const RISK_STATUS = ["식별", "대응중", "종결", "이슈전환"] as const;
 export const CHANGE_STATUS = ["접수", "영향분석", "승인", "반려", "반영완료"] as const;
-export const DIRECTIVE_STATUS = ["미착수", "진행", "이행완료", "확인완료"] as const;
+// 조치 지시 공통 객체(U4 확장). 별표 5에서 "조치 지시"가 집행단계 8개 관리항목, 9개 세부업무에 나온다.
+export const ACTION_STATUS = ["미착수", "진행", "이행완료", "확인완료"] as const;
+export const DIRECTIVE_STATUS = ACTION_STATUS;
+export const ACTION_SOURCES = {
+  decision: "회의 결정",
+  issue: "이슈",
+  risk: "위험",
+  audit: "감리 지적",
+  change: "변경 요청",
+  milestone: "일정 지연",
+  test: "품질·시험",
+  staff: "투입인력",
+  subcontract: "하도급·조달",
+  security: "보안 점검",
+  stakeholder: "이해관계자 의견",
+  changeMgmt: "변화관리",
+  kpi: "성과지표",
+  inspection: "PMO 점검",
+} as const;
+export type ActionSourceKind = keyof typeof ACTION_SOURCES;
+// 출처 종류별 기본 관리항목·세부업무. 조치 지시를 만들 때 미리 채운다.
+export const SOURCE_DEFAULTS: Record<ActionSourceKind, { area: Area; taskId: string }> = {
+  decision: { area: "의사소통관리", taskId: "E-COM-3" },
+  issue: { area: "통합관리", taskId: "E-INT-2" },
+  risk: { area: "위험관리", taskId: "E-RSK-4" },
+  audit: { area: "품질관리", taskId: "E-QLT-3" },
+  change: { area: "범위관리", taskId: "E-SCP-3" },
+  milestone: { area: "일정관리", taskId: "E-SCH-2" },
+  test: { area: "품질관리", taskId: "E-QLT-3" },
+  staff: { area: "자원관리", taskId: "E-RES-3" },
+  subcontract: { area: "조달관리", taskId: "E-PRC-2" },
+  security: { area: "보안관리", taskId: "E-SEC-2" },
+  stakeholder: { area: "이해관계자관리", taskId: "E-STK-2" },
+  changeMgmt: { area: "변화관리", taskId: "E-CHG-2" },
+  kpi: { area: "성과관리", taskId: "E-PRF-2" },
+  inspection: { area: "통합관리", taskId: "E-INT-2" },
+};
+// 감리 용어는 NIA 「감리법인을 위한 정보시스템 감리 수행 가이드」(2022) 그대로 쓴다.
 export const AUDIT_AREAS = ["사업관리", "응용시스템", "데이터베이스", "시스템구조", "보안"] as const;
 export const AUDIT_VIEW = ["절차", "산출물"] as const;
-export const AUDIT_SEVERITY = ["중대", "보통", "경미"] as const;
-export const AUDIT_STATUS = ["지적", "조치계획", "조치완료", "확인완료"] as const;
+export const AUDIT_STAGE = ["요구정의", "설계", "종료"] as const;
+export const AUDIT_CLASS = ["필수", "협의", "권고"] as const;
+export const AUDIT_TERM = ["단기", "장기"] as const;
+export const AUDIT_STATUS = ["조치중", "조치완료", "반영불가"] as const;
 export const PMO_TYPES = ["지원형", "통제형", "지시형"] as const;
+// N1~N6
+export const FP_POINTS = ["계약", "설계", "종료"] as const;
+export const GRADES = ["초급", "중급", "고급", "특급"] as const;
+export const STAFF_STATUS = ["예정", "투입", "교체", "철수"] as const;
+export const APPROVAL = ["승인", "미승인", "해당없음"] as const;
+export const SUB_STATUS = ["계획", "이행중", "완료"] as const;
+export const SEC_CATEGORY = ["보안", "개인정보"] as const;
+export const SEC_STATUS = ["이행", "미흡", "미점검", "해당없음"] as const;
+export const LESSON_KINDS = ["교훈", "방법론", "위험·쟁점"] as const;
+export const STANCES = ["지지", "중립", "우려"] as const;
+export const OPINION_STATUS = ["반영", "검토중", "미반영"] as const;
+export const CHANGE_ACT_KINDS = ["변화관리", "교육", "홍보"] as const;
+export const CHANGE_ACT_STATUS = ["계획", "진행", "완료"] as const;
+export const TASK_RECORD_STATUS = ["수행", "진행", "해당없음"] as const;
+
 export const MODULES = {
+  legal: "법정 업무(별표 5)",
+  actions: "조치 지시",
   trace: "요구사항 추적",
-  directives: "결정·지시 이행",
   risks: "위험·변경",
   audit: "감리 대응",
+  fp: "기능점수·성과",
+  staffing: "인력·하도급",
+  security: "보안·개인정보",
+  stakeholders: "이해관계자·변화",
+  lessons: "교훈·지식화",
   report: "정기보고",
   ask: "자연어 질의",
 } as const;
@@ -58,12 +119,18 @@ export type ChangeRequest = {
   decidedOn: string | null;
   evidence: string;
 };
-export type Directive = {
+export type Action = {
   id: string;
+  area: Area;
+  taskId: string | null;
+  source: { kind: ActionSourceKind; refId: string | null };
+  basis: string;
   task: string;
+  target: string;
   owner: string;
+  issuedOn: string | null;
   due: string | null;
-  status: (typeof DIRECTIVE_STATUS)[number];
+  status: (typeof ACTION_STATUS)[number];
   evidence: string;
 };
 export type Decision = {
@@ -72,20 +139,22 @@ export type Decision = {
   date: string | null;
   title: string;
   decision: string;
-  directives: Directive[];
   evidence: string;
 };
 export type AuditFinding = {
   id: string;
   round: string;
+  stage: (typeof AUDIT_STAGE)[number];
   area: (typeof AUDIT_AREAS)[number];
   viewpoint: (typeof AUDIT_VIEW)[number];
   title: string;
-  severity: (typeof AUDIT_SEVERITY)[number];
+  recClass: (typeof AUDIT_CLASS)[number];
+  term: (typeof AUDIT_TERM)[number];
   plan: string;
   owner: string;
   due: string | null;
   status: (typeof AUDIT_STATUS)[number];
+  confirmed: boolean;
   requirementIds: string[];
   deliverableIds: string[];
   evidence: string;
@@ -98,13 +167,95 @@ export type Baseline = {
   budgetMM: number;
   evidence: string;
 };
+export type FpCount = { id: string; point: (typeof FP_POINTS)[number]; date: string | null; total: number; method: string; evidence: string };
+export type Staff = {
+  id: string;
+  name: string;
+  role: string;
+  reqGrade: (typeof GRADES)[number];
+  grade: (typeof GRADES)[number];
+  planMM: number;
+  actualMM: number;
+  // 월 단가(만원/M·M). 금융 프로필의 M/M 사업비 계산에 쓴다. 모르면 0.
+  rate: number;
+  status: (typeof STAFF_STATUS)[number];
+  changedOn: string | null;
+  replacement: string;
+  approval: (typeof APPROVAL)[number];
+  evidence: string;
+};
+export type Subcontract = {
+  id: string;
+  vendor: string;
+  scope: string;
+  plannedRatio: number;
+  actualRatio: number;
+  plannedAmount: number;
+  actualAmount: number;
+  approval: (typeof APPROVAL)[number];
+  status: (typeof SUB_STATUS)[number];
+  evidence: string;
+};
+export type SecurityItem = {
+  id: string;
+  category: (typeof SEC_CATEGORY)[number];
+  item: string;
+  status: (typeof SEC_STATUS)[number];
+  checkedOn: string | null;
+  evidence: string;
+};
+export type WeaknessScan = { id: string; tool: string; date: string | null; found: number; fixed: number; evidence: string };
+export type Lesson = {
+  id: string;
+  phase: string;
+  kind: (typeof LESSON_KINDS)[number];
+  title: string;
+  detail: string;
+  reusable: boolean;
+  evidence: string;
+};
+export type Opinion = { id: string; date: string | null; text: string; status: (typeof OPINION_STATUS)[number]; reason: string; evidence: string };
+export type Stakeholder = {
+  id: string;
+  name: string;
+  org: string;
+  influence: number;
+  interest: number;
+  stance: (typeof STANCES)[number];
+  opinions: Opinion[];
+  evidence: string;
+};
+export type ChangeActivity = {
+  id: string;
+  stage: Stage;
+  kind: (typeof CHANGE_ACT_KINDS)[number];
+  title: string;
+  target: string;
+  due: string | null;
+  status: (typeof CHANGE_ACT_STATUS)[number];
+  evidence: string;
+};
+export type Kpi = { id: string; stage: Stage; name: string; unit: string; target: number; actual: number | null; higherIsBetter: boolean; evidence: string };
+export type TaskRecord = { taskId: string; status: (typeof TASK_RECORD_STATUS)[number]; date: string | null; evidence: string };
+
 export type Governance = {
   requirements: Requirement[];
   risks: Risk[];
   changes: ChangeRequest[];
   decisions: Decision[];
+  actions: Action[];
   audits: AuditFinding[];
   baselines: Baseline[];
+  fp: FpCount[];
+  staff: Staff[];
+  subcontracts: Subcontract[];
+  security: SecurityItem[];
+  scans: WeaknessScan[];
+  lessons: Lesson[];
+  stakeholders: Stakeholder[];
+  changeActivities: ChangeActivity[];
+  kpis: Kpi[];
+  taskRecords: TaskRecord[];
 };
 export type MethodTemplate = {
   brand: string;
@@ -114,34 +265,37 @@ export type MethodTemplate = {
   phases: { name: string; requiredDeliverables: string[] }[];
   checklist: { area: string; item: string }[];
   modules: Record<ModuleId, boolean>;
+  // 발주기관이 별표 5를 조정해 적용하지 않기로 한 세부업무(제14조제2항)
+  excludedTasks: string[];
+  // 하도급 총 비율 점검 한도(%). 발주기관 기준에 맞춰 조정한다.
+  subcontractLimit: number;
 };
 
 // 최소한의 PMO 관리 대상만 갖는 대상 프로젝트 형태. clientPMO.ts와 순환 참조를 피한다.
 export type GovProject = {
   name: string;
   client: string;
+  phase?: string;
+  domain?: Domain;
   asOf: string | null;
   classification: "client" | "sample" | "reference";
-  milestones: { name: string; finish: string | null; status: string; owner: string }[];
+  milestones: { id?: string; name: string; finish: string | null; status: string; owner: string }[];
   issues: { id: string; title: string; priority: string; status: string; owner: string; due: string | null; evidence: string }[];
   tests: { area: string; total: number; passed: number; failed: number; evidence: string }[];
   deliverables: { id: string; name: string; status: string; evidence: string }[];
   governance?: Governance;
 };
 
-export const emptyGovernance = (): Governance => ({
-  requirements: [],
-  risks: [],
-  changes: [],
-  decisions: [],
-  audits: [],
-  baselines: [],
-});
+const LISTS = [
+  "requirements", "risks", "changes", "decisions", "actions", "audits", "baselines", "fp", "staff", "subcontracts",
+  "security", "scans", "lessons", "stakeholders", "changeActivities", "kpis", "taskRecords",
+] as const;
+export const emptyGovernance = (): Governance => Object.fromEntries(LISTS.map((k) => [k, []])) as unknown as Governance;
 
 export function defaultTemplate(): MethodTemplate {
   return {
     brand: "PMO Insight",
-    owner: "기본 공공 PMO 템플릿",
+    owner: "PMO Insight 기본 템플릿",
     pmoType: "통제형",
     reportCadence: "주간",
     phases: [
@@ -152,15 +306,17 @@ export function defaultTemplate(): MethodTemplate {
       { name: "이행·종료", requiredDeliverables: ["이행 계획서", "데이터 전환 결과서", "운영자 매뉴얼", "완료 보고서"] },
     ],
     checklist: [
-      { area: "범위", item: "RFP 요구사항이 모두 요구사항 정의서에 반영되었는가" },
-      { area: "범위", item: "변경 요청은 영향 분석 후 승인 절차를 거쳤는가" },
-      { area: "일정", item: "주요 마일스톤의 계획 대비 실적 차이와 원인이 기록되었는가" },
-      { area: "품질", item: "요구사항마다 시험 항목이 연결되어 있는가" },
-      { area: "위험", item: "위험별 대응 전략과 트리거 지표가 정의되었는가" },
-      { area: "의사결정", item: "결정사항의 지시 이행 여부를 점검했는가" },
-      { area: "감리", item: "감리 지적사항의 시정조치가 기한 내 확인되었는가" },
+      { area: "범위관리", item: "RFP 요구사항이 모두 요구사항 정의서에 반영되었는가" },
+      { area: "범위관리", item: "변경 요청은 영향 분석 후 승인 절차를 거쳤는가" },
+      { area: "일정관리", item: "주요 마일스톤의 계획 대비 실적 차이와 원인이 기록되었는가" },
+      { area: "품질관리", item: "요구사항마다 시험 항목이 연결되어 있는가" },
+      { area: "위험관리", item: "위험별 대응 전략과 트리거 지표가 정의되었는가" },
+      { area: "의사소통관리", item: "결정사항의 조치 지시 이행 여부를 점검했는가" },
+      { area: "품질관리", item: "감리 필수 개선사항의 시정조치가 검사 전에 확인되었는가" },
     ],
-    modules: { trace: true, directives: true, risks: true, audit: true, report: true, ask: true },
+    modules: Object.fromEntries(Object.keys(MODULES).map((k) => [k, true])) as Record<ModuleId, boolean>,
+    excludedTasks: [],
+    subcontractLimit: 50,
   };
 }
 
@@ -170,7 +326,7 @@ const date = (x: unknown) =>
 const ids = (x: unknown) => Array.isArray(x) && x.length <= 500 && x.every((v) => text(v, 200));
 const oneOf = <T extends readonly string[]>(list: T, x: unknown) => typeof x === "string" && (list as readonly string[]).includes(x);
 const score = (x: unknown) => Number.isInteger(x) && (x as number) >= 1 && (x as number) <= 5;
-const num = (x: unknown) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 100000;
+const num = (x: unknown) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 10000000;
 const arr = (x: unknown, max = 2000) => Array.isArray(x) && x.length <= max;
 function fail(message: string): never {
   throw new Error(message);
@@ -178,54 +334,103 @@ function fail(message: string): never {
 function unique(list: { id: string }[], label: string) {
   const seen = new Set<string>();
   for (const x of list) {
-    if (!text(x?.id, 200) || !x.id || seen.has(x.id)) fail(`${label} ID가 비었거나 중복되었습니다.`);
+    if (!x || !text(x.id, 200) || !x.id || seen.has(x.id)) fail(`${label} ID가 비었거나 중복되었습니다.`);
     seen.add(x.id);
   }
 }
+function check(list: any[], label: string, ok: (x: any) => boolean, message: string) {
+  unique(list, label);
+  for (const x of list) if (!ok(x)) fail(message);
+}
+
+// 이전 형식(결정 안에 지시가 들어 있던 형식, 감리 심각도·4단계 상태)을 새 형식으로 옮긴다.
+function migrate(input: any): any {
+  const g = { ...input };
+  for (const k of LISTS) if (g[k] === undefined) g[k] = [];
+  if (Array.isArray(g.decisions) && g.decisions.some((d: any) => Array.isArray(d?.directives))) {
+    const moved = g.decisions.flatMap((d: any) =>
+      (Array.isArray(d?.directives) ? d.directives : []).map((x: any) => ({
+        id: x?.id,
+        area: SOURCE_DEFAULTS.decision.area,
+        taskId: SOURCE_DEFAULTS.decision.taskId,
+        source: { kind: "decision", refId: d.id },
+        basis: `${d.meeting} 결정: ${d.title}`,
+        task: x?.task,
+        target: "",
+        owner: x?.owner,
+        issuedOn: d.date ?? null,
+        due: x?.due ?? null,
+        status: x?.status,
+        evidence: x?.evidence,
+      })),
+    );
+    g.actions = [...moved, ...(Array.isArray(g.actions) ? g.actions : [])];
+    g.decisions = g.decisions.map(({ directives: _d, ...rest }: any) => rest);
+  }
+  if (Array.isArray(g.staff)) g.staff = g.staff.map((x: any) => (x && x.rate === undefined ? { ...x, rate: 0 } : x));
+  if (Array.isArray(g.audits))
+    g.audits = g.audits.map((a: any) => {
+      if (!a || a.recClass !== undefined) return a;
+      const { severity, ...rest } = a;
+      return {
+        ...rest,
+        stage: rest.stage ?? "설계",
+        recClass: ({ 중대: "필수", 보통: "협의", 경미: "권고" } as Record<string, string>)[severity] ?? severity,
+        term: rest.term ?? "단기",
+        status: ({ 지적: "조치중", 조치계획: "조치중", 조치완료: "조치완료", 확인완료: "조치완료" } as Record<string, string>)[a.status] ?? a.status,
+        confirmed: a.status === "확인완료",
+      };
+    });
+  return g;
+}
 
 export function parseGovernance(input: unknown): Governance {
-  const g = input as Governance;
-  if (!g || !["requirements", "risks", "changes", "decisions", "audits", "baselines"].every((k) => arr((g as any)[k])))
-    fail("PMO 관리 대장 형식을 확인하세요.");
-  unique(g.requirements, "요구사항");
-  for (const r of g.requirements)
-    if (!text(r.title) || !text(r.source) || !text(r.design) || !text(r.evidence) || !oneOf(REQ_KINDS, r.kind) || !oneOf(REQ_STATUS, r.status) || !ids(r.testAreas) || !ids(r.deliverableIds))
-      fail("요구사항 정보를 확인하세요.");
-  unique(g.risks, "위험");
-  for (const r of g.risks)
-    if (!text(r.title) || !score(r.probability) || !score(r.impact) || !oneOf(RISK_STRATEGY, r.strategy) || !text(r.trigger) || !text(r.owner) || !oneOf(RISK_STATUS, r.status) || !(r.issueId === null || text(r.issueId, 200)) || !text(r.evidence))
-      fail("위험 정보를 확인하세요. 발생가능성과 영향은 1~5입니다.");
-  unique(g.changes, "변경 요청");
-  for (const c of g.changes)
-    if (!text(c.title) || !text(c.requester) || !text(c.reason) || !ids(c.requirementIds) || !num(c.scheduleDays) || !num(c.effortMM) || !oneOf(CHANGE_STATUS, c.status) || !date(c.decidedOn) || !text(c.evidence))
-      fail("변경 요청 정보를 확인하세요.");
-  unique(g.decisions, "의사결정");
-  const directiveIds: { id: string }[] = [];
-  for (const d of g.decisions) {
-    if (!text(d.meeting) || !date(d.date) || !text(d.title) || !text(d.decision) || !text(d.evidence) || !arr(d.directives, 200))
-      fail("의사결정 정보를 확인하세요.");
-    for (const x of d.directives) {
-      if (!x || !text(x.task) || !text(x.owner) || !date(x.due) || !oneOf(DIRECTIVE_STATUS, x.status) || !text(x.evidence)) fail("지시사항 정보를 확인하세요.");
-      directiveIds.push(x);
-    }
-  }
-  unique(directiveIds, "지시사항");
-  unique(g.audits, "감리 지적");
-  for (const a of g.audits)
-    if (!text(a.round) || !oneOf(AUDIT_AREAS, a.area) || !oneOf(AUDIT_VIEW, a.viewpoint) || !text(a.title) || !oneOf(AUDIT_SEVERITY, a.severity) || !text(a.plan) || !text(a.owner) || !date(a.due) || !oneOf(AUDIT_STATUS, a.status) || !ids(a.requirementIds) || !ids(a.deliverableIds) || !text(a.evidence))
-      fail("감리 지적사항 정보를 확인하세요.");
+  if (!input || typeof input !== "object") fail("PMO 관리 대장 형식을 확인하세요.");
+  const g = migrate(input) as Governance;
+  if (!LISTS.every((k) => arr((g as any)[k]))) fail("PMO 관리 대장 형식을 확인하세요.");
+  check(g.requirements, "요구사항", (r) => text(r.title) && text(r.source) && text(r.design) && text(r.evidence) && oneOf(REQ_KINDS, r.kind) && oneOf(REQ_STATUS, r.status) && ids(r.testAreas) && ids(r.deliverableIds), "요구사항 정보를 확인하세요.");
+  check(g.risks, "위험", (r) => text(r.title) && score(r.probability) && score(r.impact) && oneOf(RISK_STRATEGY, r.strategy) && text(r.trigger) && text(r.owner) && oneOf(RISK_STATUS, r.status) && (r.issueId === null || text(r.issueId, 200)) && text(r.evidence), "위험 정보를 확인하세요. 발생가능성과 영향은 1~5입니다.");
+  check(g.changes, "변경 요청", (c) => text(c.title) && text(c.requester) && text(c.reason) && ids(c.requirementIds) && num(c.scheduleDays) && num(c.effortMM) && oneOf(CHANGE_STATUS, c.status) && date(c.decidedOn) && text(c.evidence), "변경 요청 정보를 확인하세요.");
+  check(g.decisions, "의사결정", (d) => text(d.meeting) && date(d.date) && text(d.title) && text(d.decision) && text(d.evidence), "의사결정 정보를 확인하세요.");
+  check(g.actions, "조치 지시", (a) => oneOf(AREAS, a.area) && (a.taskId === null || ALL_TASKS.some((t) => t.id === a.taskId)) && a.source && oneOf(Object.keys(ACTION_SOURCES), a.source.kind) && (a.source.refId === null || text(a.source.refId, 200)) && text(a.basis) && text(a.task) && text(a.target) && text(a.owner) && date(a.issuedOn) && date(a.due) && oneOf(ACTION_STATUS, a.status) && text(a.evidence), "조치 지시 정보를 확인하세요.");
+  check(g.audits, "감리 지적", (a) => text(a.round) && oneOf(AUDIT_STAGE, a.stage) && oneOf(AUDIT_AREAS, a.area) && oneOf(AUDIT_VIEW, a.viewpoint) && text(a.title) && oneOf(AUDIT_CLASS, a.recClass) && oneOf(AUDIT_TERM, a.term) && text(a.plan) && text(a.owner) && date(a.due) && oneOf(AUDIT_STATUS, a.status) && typeof a.confirmed === "boolean" && ids(a.requirementIds) && ids(a.deliverableIds) && text(a.evidence), "감리 지적사항 정보를 확인하세요. 개선권고는 필수·협의·권고, 상태는 조치중·조치완료·반영불가입니다.");
   for (const b of g.baselines)
     if (!b || !text(b.version, 50) || !date(b.approvedOn) || !Number.isInteger(b.scopeCount) || b.scopeCount < 0 || !date(b.finish) || !num(b.budgetMM) || !text(b.evidence))
       fail("기준선 정보를 확인하세요.");
+  check(g.fp, "기능점수", (f) => oneOf(FP_POINTS, f.point) && date(f.date) && num(f.total) && f.total >= 0 && text(f.method, 100) && text(f.evidence), "기능점수 기록을 확인하세요.");
+  check(g.staff, "투입인력", (s) => text(s.name, 100) && text(s.role, 200) && oneOf(GRADES, s.reqGrade) && oneOf(GRADES, s.grade) && num(s.planMM) && num(s.actualMM) && num(s.rate) && s.rate >= 0 && oneOf(STAFF_STATUS, s.status) && date(s.changedOn) && text(s.replacement, 100) && oneOf(APPROVAL, s.approval) && text(s.evidence), "투입인력 정보를 확인하세요.");
+  check(g.subcontracts, "하도급", (s) => text(s.vendor, 200) && text(s.scope) && num(s.plannedRatio) && num(s.actualRatio) && num(s.plannedAmount) && num(s.actualAmount) && oneOf(APPROVAL, s.approval) && oneOf(SUB_STATUS, s.status) && text(s.evidence), "하도급·조달 정보를 확인하세요.");
+  check(g.security, "보안 점검", (s) => oneOf(SEC_CATEGORY, s.category) && text(s.item) && oneOf(SEC_STATUS, s.status) && date(s.checkedOn) && text(s.evidence), "보안·개인정보 점검 항목을 확인하세요.");
+  check(g.scans, "보안약점 진단", (s) => text(s.tool, 200) && date(s.date) && Number.isInteger(s.found) && Number.isInteger(s.fixed) && s.fixed >= 0 && s.fixed <= s.found && text(s.evidence), "보안약점 진단 결과를 확인하세요. 조치 건수는 발견 건수 이하입니다.");
+  check(g.lessons, "교훈", (l) => text(l.phase, 60) && oneOf(LESSON_KINDS, l.kind) && text(l.title) && text(l.detail) && typeof l.reusable === "boolean" && text(l.evidence), "교훈·지식화 기록을 확인하세요.");
+  check(g.stakeholders, "이해관계자", (s) => text(s.name, 100) && text(s.org, 200) && score(s.influence) && score(s.interest) && oneOf(STANCES, s.stance) && arr(s.opinions, 500) && s.opinions.every((o: any) => o && text(o.id, 200) && date(o.date) && text(o.text) && oneOf(OPINION_STATUS, o.status) && text(o.reason) && text(o.evidence)) && text(s.evidence), "이해관계자 정보를 확인하세요. 영향도와 관심도는 1~5입니다.");
+  check(g.changeActivities, "변화관리 활동", (c) => oneOf(STAGES, c.stage) && oneOf(CHANGE_ACT_KINDS, c.kind) && text(c.title) && text(c.target) && date(c.due) && oneOf(CHANGE_ACT_STATUS, c.status) && text(c.evidence), "변화관리 활동을 확인하세요.");
+  check(g.kpis, "성과지표", (k) => oneOf(STAGES, k.stage) && text(k.name) && text(k.unit, 30) && num(k.target) && (k.actual === null || num(k.actual)) && typeof k.higherIsBetter === "boolean" && text(k.evidence), "성과지표를 확인하세요.");
+  const seen = new Set<string>();
+  for (const r of g.taskRecords) {
+    if (!r || !ALL_TASKS.some((t) => t.id === r.taskId) || seen.has(r.taskId) || !oneOf(TASK_RECORD_STATUS, r.status) || !date(r.date) || !text(r.evidence)) fail("별표 5 세부업무 수행 기록을 확인하세요.");
+    seen.add(r.taskId);
+  }
   return g;
 }
 
 export function parseTemplate(input: unknown): MethodTemplate {
-  const t = input as MethodTemplate;
+  const raw = input as any;
+  if (!raw || typeof raw !== "object") fail("방법론 템플릿 형식을 확인하세요.");
+  const base = defaultTemplate();
+  const t: MethodTemplate = {
+    ...raw,
+    modules: { ...base.modules, ...(raw.modules && typeof raw.modules === "object" ? Object.fromEntries(Object.entries(raw.modules).filter(([k]) => k in MODULES)) : {}) },
+    excludedTasks: raw.excludedTasks ?? [],
+    subcontractLimit: raw.subcontractLimit ?? base.subcontractLimit,
+  };
+  if (raw.modules && typeof raw.modules.directives === "boolean" && raw.modules.actions === undefined) t.modules.actions = raw.modules.directives;
   if (
-    !t || !text(t.brand, 60) || !t.brand.trim() || !text(t.owner, 120) || !oneOf(PMO_TYPES, t.pmoType) ||
-    !["주간", "격주", "월간"].includes(t.reportCadence) || !arr(t.phases, 30) || !arr(t.checklist, 300) || !t.modules ||
-    !Object.keys(MODULES).every((k) => typeof (t.modules as any)[k] === "boolean")
+    !text(t.brand, 60) || !t.brand.trim() || !text(t.owner, 120) || !oneOf(PMO_TYPES, t.pmoType) ||
+    !["주간", "격주", "월간"].includes(t.reportCadence) || !arr(t.phases, 30) || !arr(t.checklist, 300) ||
+    !Object.keys(MODULES).every((k) => typeof (t.modules as any)[k] === "boolean") ||
+    !arr(t.excludedTasks, 100) || !t.excludedTasks.every((id) => ALL_TASKS.some((x) => x.id === id)) ||
+    !num(t.subcontractLimit) || t.subcontractLimit < 0 || t.subcontractLimit > 100
   )
     fail("방법론 템플릿 형식을 확인하세요.");
   for (const p of t.phases) if (!p || !text(p.name, 60) || !arr(p.requiredDeliverables, 100) || !p.requiredDeliverables.every((d) => text(d, 200))) fail("단계별 필수 산출물을 확인하세요.");
@@ -269,14 +474,43 @@ export function traceability(p: GovProject) {
   };
 }
 
-// U4. 지시사항 이행: 자료 기준일보다 기한이 앞서고 이행되지 않은 지시를 기한 경과로 본다.
-export function directiveStatus(p: GovProject) {
+// U4. 조치 지시 공통 객체: 회의 결정·위험·감리·이슈·인력·보안 등 어디서 나왔든 같은 방식으로
+// 지시 → 이행 → PMO 확인을 추적한다. 자료 기준일보다 기한이 앞서고 이행되지 않은 지시를 기한 경과로 본다.
+export function actionStatus(p: GovProject) {
   const g = p.governance ?? emptyGovernance();
-  const all = g.decisions.flatMap((d) => d.directives.map((x) => ({ ...x, decision: d })));
+  const all = g.actions;
   const open = all.filter((x) => x.status === "미착수" || x.status === "진행");
   const overdue = p.asOf ? open.filter((x) => x.due !== null && x.due < (p.asOf as string)) : [];
   const unconfirmed = all.filter((x) => x.status === "이행완료");
-  return { all, open, overdue, unconfirmed, basis: p.asOf };
+  const byArea = AREAS.map((area) => ({
+    area,
+    total: all.filter((x) => x.area === area).length,
+    open: open.filter((x) => x.area === area).length,
+    overdue: overdue.filter((x) => x.area === area).length,
+  }));
+  return { all, open, overdue, unconfirmed, byArea, basis: p.asOf };
+}
+export const directiveStatus = actionStatus;
+// 출처 객체에 붙은 조치 지시
+export const actionsFor = (p: GovProject, kind: ActionSourceKind, refId: string) =>
+  (p.governance ?? emptyGovernance()).actions.filter((a) => a.source.kind === kind && a.source.refId === refId);
+export function newAction(p: GovProject, kind: ActionSourceKind, refId: string | null, basis: string, task: string, owner = ""): Action {
+  const d = SOURCE_DEFAULTS[kind];
+  const taskId = p.domain === "finance" ? financeEquivalent(d.taskId) : d.taskId;
+  return {
+    id: `ACT-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+    area: d.area,
+    taskId,
+    source: { kind, refId },
+    basis,
+    task,
+    target: "수행사",
+    owner,
+    issuedOn: p.asOf,
+    due: null,
+    status: "미착수",
+    evidence: "PMO 조치 지시",
+  };
 }
 
 // U3. 위험: 점수 = 발생가능성 × 영향.
@@ -326,15 +560,19 @@ export function scopeDrift(p: GovProject) {
   };
 }
 
-// U5. 감리 대응
+// U5. 감리 대응: 필수(반드시 개선)·협의·권고, 단기(해당 단계 종료 전)·장기, 조치중·조치완료·반영불가.
 export function auditSummary(p: GovProject) {
   const g = p.governance ?? emptyGovernance();
-  const open = g.audits.filter((a) => a.status !== "확인완료");
+  const open = g.audits.filter((a) => a.status === "조치중");
+  const unconfirmed = g.audits.filter((a) => a.status !== "조치중" && !a.confirmed);
   return {
     open,
-    overdue: p.asOf ? open.filter((a) => a.status !== "조치완료" && a.due !== null && a.due < (p.asOf as string)) : [],
+    unconfirmed,
+    overdue: p.asOf ? open.filter((a) => a.due !== null && a.due < (p.asOf as string)) : [],
     byArea: AUDIT_AREAS.map((area) => ({ area, total: g.audits.filter((a) => a.area === area).length, open: open.filter((a) => a.area === area).length })),
-    critical: open.filter((a) => a.severity === "중대"),
+    critical: open.filter((a) => a.recClass === "필수"),
+    rejectedMandatory: g.audits.filter((a) => a.recClass === "필수" && a.status === "반영불가"),
+    shortTerm: open.filter((a) => a.term === "단기"),
   };
 }
 
@@ -348,132 +586,3 @@ export function requiredDeliverableGaps(p: GovProject, t: MethodTemplate) {
   }));
 }
 
-// U6. 정기보고 자동 생성. 모든 수치에는 원천을 붙이고, 원천이 없으면 "미확인"으로 둔다.
-export function periodicReport(p: GovProject, t: MethodTemplate) {
-  const tr = traceability(p);
-  const dv = directiveStatus(p);
-  const rk = riskSummary(p);
-  const au = auditSummary(p);
-  const sc = scopeDrift(p);
-  const total = p.tests.reduce((n, x) => n + x.total, 0);
-  const passed = p.tests.reduce((n, x) => n + x.passed, 0);
-  const openIssues = p.issues.filter((i) => i.status !== "완료");
-  const gaps = requiredDeliverableGaps(p, t).filter((x) => x.missing.length);
-  const label = { client: "실제 고객 프로젝트", sample: "시연 샘플", reference: "현장 참고자료" }[p.classification];
-  const lines = [
-    `# ${t.brand} ${t.reportCadence} PMO 보고 · ${p.name}`,
-    `발주·관리 범위: ${p.client} · 구분: ${label} · 자료 기준일: ${p.asOf ?? "미확인"} · 방법론: ${t.owner}(${t.pmoType})`,
-    "",
-    "## 1. 요약",
-    `- 요구사항 ${tr.total}건 중 시험 연결 ${tr.total - tr.noTest.length}건(${tr.coverage ?? "미확인"}%), 완료 ${tr.done}건`,
-    `- 통합시험 ${total ? `${passed}/${total}건 통과` : "기록 없음"} · 미완료 이슈 ${openIssues.length}건(P1 ${openIssues.filter((i) => i.priority === "P1").length}건)`,
-    `- 진행 중 위험 ${rk.open.length}건(높음 ${rk.high.length}건) · 미이행 지시 ${dv.open.length}건(기한 경과 ${dv.overdue.length}건)`,
-    `- 감리 미종결 지적 ${au.open.length}건(중대 ${au.critical.length}건) · 결정 대기 변경 ${sc.pending.length}건`,
-    "",
-    "## 2. 의사결정이 필요한 사항",
-    ...(sc.pending.length || rk.high.length || au.critical.length
-      ? [
-          ...sc.pending.map((c) => `- [변경] ${c.title}: 일정 ${c.scheduleDays}일, ${c.effortMM}M/M 영향 · 근거 ${c.evidence}`),
-          ...rk.high.map((r) => `- [위험 ${riskScore(r)}점] ${r.title}: 대응 ${r.strategy} · 담당 ${r.owner || "미지정"} · 근거 ${r.evidence}`),
-          ...au.critical.map((a) => `- [감리 중대] ${a.title}: ${a.status} · 기한 ${a.due ?? "미정"} · 근거 ${a.evidence}`),
-        ]
-      : ["- 없음"]),
-    "",
-    "## 3. 지시사항 이행",
-    ...(dv.open.length
-      ? dv.open.map((x) => `- ${dv.overdue.includes(x) ? "[기한 경과] " : ""}${x.task} · ${x.owner || "담당 미지정"} · 기한 ${x.due ?? "미정"} · ${x.status} (${x.decision.meeting} 결정: ${x.decision.title})`)
-      : ["- 미이행 지시 없음"]),
-    ...(dv.unconfirmed.length ? [`- PMO 확인 대기: ${dv.unconfirmed.map((x) => x.task).join(", ")}`] : []),
-    "",
-    "## 4. 요구사항·품질",
-    ...(tr.noTest.length ? [`- 시험 미연결 요구사항: ${tr.noTest.map((x) => `${x.requirement.id} ${x.requirement.title}`).join(", ")}`] : ["- 시험 미연결 요구사항 없음"]),
-    ...tr.withFailures.map((x) => `- 시험 실패 연결: ${x.requirement.id} ${x.requirement.title} (실패 ${x.failedTests}건)`),
-    ...gaps.map((g) => `- ${g.phase} 단계 필수 산출물 미등록: ${g.missing.join(", ")}`),
-    "",
-    "## 5. 주요 이슈",
-    ...(openIssues.length ? openIssues.slice(0, 10).map((i) => `- [${i.priority}/${i.status}] ${i.title} · ${i.owner || "담당 미지정"} · 근거 ${i.evidence}`) : ["- 미완료 이슈 없음"]),
-    "",
-    "## 6. 다음 일정",
-    ...(p.milestones.filter((m) => m.status !== "완료").slice(0, 5).map((m) => `- ${m.name}: ${m.finish ?? "종료일 미정"} · ${m.status} · ${m.owner || "담당 미지정"}`) || []),
-    "",
-    `자료 기준일(${p.asOf ?? "미확인"})의 기록으로 작성한 초안입니다. 기한 경과는 자료 기준일과 비교한 결과이며, PMO 검토 후 확정하세요.`,
-  ];
-  return lines.join("\n");
-}
-
-// U7. 자연어 질의: 질문의 의도를 찾고 관리 대장에서 표로 답한다.
-// 온프레미스 LLM·NL2SQL 연결 전 단계의 규칙 기반 응답기이며, 모든 답에 근거 열을 붙인다.
-export type Answer = { intent: string; title: string; headers: string[]; rows: string[][]; note: string };
-const INTENTS: { id: string; words: string[] }[] = [
-  { id: "directive", words: ["지시", "이행", "후속", "조치사항", "결정사항"] },
-  { id: "audit", words: ["감리", "지적", "시정"] },
-  { id: "change", words: ["변경", "범위", "기준선", "추가 요구"] },
-  { id: "trace", words: ["요구사항", "추적", "미연결", "커버"] },
-  { id: "risk", words: ["위험", "리스크"] },
-  { id: "test", words: ["결함", "시험", "테스트", "실패"] },
-  { id: "deliverable", words: ["산출물", "문서", "검수"] },
-  { id: "schedule", words: ["일정", "마일스톤", "오픈", "이행 일정"] },
-  { id: "issue", words: ["이슈", "문제", "쟁점"] },
-];
-export const SAMPLE_QUESTIONS = [
-  "기한이 지난 지시사항은?",
-  "시험이 연결되지 않은 요구사항은?",
-  "실패가 많은 시험 영역 상위 5개는?",
-  "점수가 높은 위험은?",
-  "아직 조치하지 않은 감리 지적은?",
-  "결정 대기 중인 변경 요청은?",
-];
-export function answer(p: GovProject, question: string): Answer {
-  const q = question.replace(/\s+/g, " ").trim();
-  const hit = INTENTS.map((x) => ({ id: x.id, n: x.words.filter((w) => q.includes(w)).length })).sort((a, b) => b.n - a.n)[0];
-  const intent = hit && hit.n > 0 ? hit.id : "summary";
-  const topN = Number(q.match(/(\d+)\s*(개|건)/)?.[1]) || 10;
-  const g = p.governance ?? emptyGovernance();
-  const basis = `자료 기준일 ${p.asOf ?? "미확인"}`;
-  switch (intent) {
-    case "directive": {
-      const d = directiveStatus(p);
-      const list = /지난|경과|지연|늦/.test(q) ? d.overdue : d.open;
-      return { intent, title: /지난|경과|지연|늦/.test(q) ? "기한이 지난 지시사항" : "미이행 지시사항", headers: ["지시", "담당", "기한", "상태", "결정 회의", "근거"], rows: list.slice(0, topN).map((x) => [x.task, x.owner || "미지정", x.due ?? "미정", x.status, x.decision.meeting, x.evidence]), note: `${basis} 기준 · 전체 미이행 ${d.open.length}건` };
-    }
-    case "audit": {
-      const a = auditSummary(p);
-      const list = /조치하지|미조치|안 한/.test(q) ? a.open.filter((x) => x.status === "지적" || x.status === "조치계획") : a.open;
-      return { intent, title: "미종결 감리 지적사항", headers: ["회차", "영역", "관점", "지적", "심각도", "상태", "기한", "근거"], rows: list.slice(0, topN).map((x) => [x.round, x.area, x.viewpoint, x.title, x.severity, x.status, x.due ?? "미정", x.evidence]), note: `${basis} · 중대 ${a.critical.length}건` };
-    }
-    case "change": {
-      const s = scopeDrift(p);
-      const list = /대기|미결|승인 전/.test(q) ? s.pending : g.changes;
-      return { intent, title: /대기|미결|승인 전/.test(q) ? "결정 대기 변경 요청" : "변경 요청 대장", headers: ["변경", "요청자", "상태", "일정 영향(일)", "공수(M/M)", "연결 요구사항", "근거"], rows: list.slice(0, topN).map((c) => [c.title, c.requester, c.status, String(c.scheduleDays), String(c.effortMM), c.requirementIds.join(", ") || "없음", c.evidence]), note: `승인된 변경 누적: 일정 ${s.approvedDays}일, ${s.approvedMM}M/M${s.scopeDelta === null ? "" : ` · 기준선 대비 범위 ${s.scopeDelta >= 0 ? "+" : ""}${s.scopeDelta}건`}` };
-    }
-    case "trace": {
-      const t = traceability(p);
-      const list = /미연결|연결되지|빠진|없는/.test(q) ? t.noTest : t.rows;
-      return { intent, title: /미연결|연결되지|빠진|없는/.test(q) ? "시험이 연결되지 않은 요구사항" : "요구사항 추적 현황", headers: ["ID", "요구사항", "유형", "상태", "시험 영역", "산출물", "근거"], rows: list.slice(0, topN).map((x) => [x.requirement.id, x.requirement.title, x.requirement.kind, x.requirement.status, x.requirement.testAreas.join(", ") || "없음", x.docs.map((d) => `${d.name}(${d.status})`).join(", ") || "없음", x.requirement.evidence]), note: `시험 연결률 ${t.coverage ?? "미확인"}% · 요구사항 ${t.total}건` };
-    }
-    case "risk": {
-      const r = riskSummary(p);
-      return { intent, title: "진행 중 위험(점수순)", headers: ["위험", "점수", "등급", "대응", "트리거", "담당", "근거"], rows: r.open.slice(0, topN).map((x) => [x.title, String(riskScore(x)), riskLevel(x), x.strategy, x.trigger || "미정의", x.owner || "미지정", x.evidence]), note: `점수 = 발생가능성 × 영향(각 1~5) · 높음 ${r.high.length}건` };
-    }
-    case "test": {
-      const rows = [...p.tests].sort((a, b) => b.failed - a.failed).slice(0, topN);
-      return { intent, title: `실패가 많은 시험 영역 상위 ${rows.length}개`, headers: ["영역", "실패", "통과", "전체", "근거"], rows: rows.map((t) => [t.area, String(t.failed), String(t.passed), String(t.total), t.evidence]), note: `${basis} 시험 기록` };
-    }
-    case "deliverable": {
-      const list = p.deliverables.filter((d) => d.status !== "승인");
-      return { intent, title: "승인되지 않은 산출물", headers: ["산출물", "상태", "근거"], rows: list.slice(0, topN).map((d) => [d.name, d.status, d.evidence]), note: `전체 ${p.deliverables.length}건 중 승인 ${p.deliverables.length - list.length}건` };
-    }
-    case "schedule": {
-      const list = p.milestones.filter((m) => m.status !== "완료");
-      return { intent, title: "남은 마일스톤", headers: ["마일스톤", "종료일", "상태", "담당"], rows: list.slice(0, topN).map((m) => [m.name, m.finish ?? "미정", m.status, m.owner || "미지정"]), note: basis };
-    }
-    case "issue": {
-      const list = p.issues.filter((i) => i.status !== "완료").sort((a, b) => a.priority.localeCompare(b.priority));
-      return { intent, title: "미완료 이슈", headers: ["우선순위", "이슈", "담당", "기한", "상태", "근거"], rows: list.slice(0, topN).map((i) => [i.priority, i.title, i.owner || "미지정", i.due ?? "미정", i.status, i.evidence]), note: basis };
-    }
-    default: {
-      const tr = traceability(p), dv = directiveStatus(p), rk = riskSummary(p), au = auditSummary(p);
-      return { intent: "summary", title: "프로젝트 관리 요약", headers: ["항목", "값"], rows: [["요구사항 시험 연결률", `${tr.coverage ?? "미확인"}%`], ["미이행 지시", `${dv.open.length}건(기한 경과 ${dv.overdue.length})`], ["진행 중 위험", `${rk.open.length}건(높음 ${rk.high.length})`], ["미종결 감리 지적", `${au.open.length}건`], ["미완료 이슈", `${p.issues.filter((i) => i.status !== "완료").length}건`]], note: "질문에서 관리 항목을 찾지 못해 요약을 보여드립니다. 예: 지시, 감리, 변경, 요구사항, 위험, 결함, 산출물, 일정, 이슈" };
-    }
-  }
-}
