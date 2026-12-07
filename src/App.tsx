@@ -1,9 +1,5 @@
 import ClientWorkspace from './ClientWorkspace';
 import {parseClients, type ClientSnapshot} from './clientPMO';
-import {portfolioMetrics} from './portfolio';
-import PortfolioOverview from './PortfolioOverview';
-import PortfolioConnect from './PortfolioConnect';
-import { selectSnapshotData, type PortfolioSnapshot } from './portfolio';
 import PMOHome from './PMOHome';
 import type { AnalysisData, PMOTab } from './types';
 /**
@@ -194,6 +190,10 @@ const MOCK_ANALYSIS: AnalysisData = {
   ceoReport: "## 경영 요약\n\n차세대 ERP 전환은 **전체 68%** 진척(계획 대비 -7%p)으로 정상 범위 내 경미 지연 상태입니다.\n\n- **핵심 리스크**: UAT 잔여 결함 5건이 컷오버 일정에 직접 영향. QA 인력 부족(2/4)이 병목.\n- **권고**: QA 2명 긴급 투입 시 일정 준수 가능(추가 비용 발생).\n- **다음 마일스톤**: 2단계(영업·물류) 7월 착수 예정.\n\n> 본 보고서는 시연용 샘플 데이터입니다.",
 };
 
+// 최신 이미지 분석 결과만 고른다(고객 PMO 기록과 구분).
+const selectAnalysis = (values: unknown[]) =>
+  values.find((v: any) => v?.dashboard && Array.isArray(v?.steerCo)) ?? null;
+
 const resizeImage = (blob: Blob, maxWidth = 1280, maxHeight = 1280): Promise<string> => {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -228,22 +228,36 @@ const resizeImage = (blob: Blob, maxWidth = 1280, maxHeight = 1280): Promise<str
   });
 };
 
+const TABS: {id:PMOTab;label:string}[] = [
+  {id:'home',label:'운영 현황'},
+  {id:'trace',label:'요구사항 추적'},
+  {id:'directives',label:'결정·지시 이행'},
+  {id:'risks',label:'위험·변경'},
+  {id:'audit',label:'감리 대응'},
+  {id:'report',label:'정기보고'},
+  {id:'ask',label:'질의'},
+  {id:'steerco',label:'오픈 의사결정'},
+  {id:'resources',label:'일정·테스트'},
+  {id:'ceoreport',label:'경영 보고'},
+  {id:'template',label:'방법론 템플릿'},
+  {id:'connect',label:'자료 연결'},
+  {id:'upload',label:'현장 자료'},
+];
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [fileRecords, setFiles] = useState<{ id: string; name: string; url: string; mimeType: string; workspace?:string;clientId?:string }[]>([]);
-  const [workspace,setWorkspace]=useState<'all'|'clients'|'products'>('all');
+  const workspace = 'clients' as const;
   const [clientData,setClientData]=useState<ClientSnapshot|null>(null);
   const [legacyClientAnalysis,setLegacyClientAnalysis]=useState(false);
   const [analysisClientId,setAnalysisClientId]=useState<string|null>(null);
-  const files=fileRecords.filter(f=>workspace==='products' ? f.workspace==='products' : (f.workspace!=='products' && (!analysisClientId || f.clientId===analysisClientId)));
-  const switchWorkspace=(value:'all'|'clients'|'products')=>{setWorkspace(value);setActiveTab('home');setIsDemo(false);setLegacyClientAnalysis(false);setSelectedOptions({});};
+  const files=fileRecords.filter(f=>f.workspace!=='products' && (!analysisClientId || f.clientId===analysisClientId));
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [portfolio, setPortfolio] = useState<PortfolioSnapshot | null>(null);
   const [savedAnalysis, setAnalysisData] = useState<AnalysisData | null>(null);
   const [isDemo, setIsDemo] = useState(false);
   const analysisData = isDemo ? MOCK_ANALYSIS : savedAnalysis;
   const [activeTab, setActiveTab] = useState<PMOTab>('home');
-  const openDemo = () => { setWorkspace('clients');setLegacyClientAnalysis(true); setIsDemo(true); setSelectedOptions({}); setActiveTab('home'); };
+  const openDemo = () => { setLegacyClientAnalysis(true); setIsDemo(true); setSelectedOptions({}); setActiveTab('home'); };
   const navigate = (tab: PMOTab, agendaId?: string) => {
     setActiveTab(tab);
     if (agendaId) window.setTimeout(() => document.getElementById(`agenda-${agendaId}`)?.focus(), 250);
@@ -259,14 +273,12 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
-      setPortfolio(null);
       setClientData(null);
       setAnalysisData(null);
       setSelectedOptions({});
       if (!user) {
         setFiles([]);
         setAnalysisData(null);
-        setPortfolio(null);
       }
     });
     return () => unsubscribe();
@@ -301,11 +313,10 @@ export default function App() {
     const unsubAnalysis = onSnapshot(qAnalysis, (snapshot) => {
       const ordered = [...snapshot.docs].sort((a,b) => String(b.data().createdAt).localeCompare(String(a.data().createdAt)));
       const values = ordered.flatMap(doc => {try{return [JSON.parse(doc.data().data)];}catch{return [];}});
-      const result = selectSnapshotData(values.filter(value=>!value.dashboard || ((value.workspace || 'clients') === (workspace==='products'?'products':'clients') && (workspace!=='clients' || !analysisClientId || value.clientId===analysisClientId))));
+      const analysis = selectAnalysis(values.filter(value=>value.dashboard && (value.workspace || 'clients') === 'clients' && (!analysisClientId || value.clientId===analysisClientId)));
       const client = values.flatMap(value=>{if(value.kind!=='client-pmo-v1')return [];try{return [parseClients(value)];}catch{return [];}})[0] || null;
       setClientData(client);
-      setPortfolio(result.portfolio);
-      setAnalysisData(result.analysis as AnalysisData | null);
+      setAnalysisData(analysis as AnalysisData | null);
 
     }, (err) => {
       console.error("Analysis listener error", err);
@@ -316,7 +327,7 @@ export default function App() {
       unsubFiles();
       unsubAnalysis();
     };
-  }, [user,workspace,analysisClientId]);
+  }, [user,analysisClientId]);
 
   const saveClients = async (snapshot: ClientSnapshot) => {
     if (!user || isDemo) throw new Error('로그인 후 실제 관리 화면에서 저장하세요.');
@@ -326,13 +337,6 @@ export default function App() {
     setClientData(snapshot);
   };
 
-  const savePortfolio = async (snapshot: PortfolioSnapshot) => {
-    if (!user || isDemo) throw new Error('실제 계정으로 로그인한 뒤 연결하세요.');
-    const data=JSON.stringify(snapshot);
-    if(new TextEncoder().encode(data).length>800000) throw new Error('저장 가능한 크기를 초과했습니다.');
-    await addDoc(collection(db,'analysis_results'),{data,uid:user.uid,createdAt:new Date().toISOString()});
-    setPortfolio(snapshot);
-  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = e.target.files;
@@ -422,7 +426,7 @@ export default function App() {
                 url: downloadURL,
                 mimeType: file.type,
                 uid: user.uid,
-                workspace: workspace==='products'?'products':'clients',
+                workspace: 'clients',
                 clientId: analysisClientId || '',
                 createdAt: new Date().toISOString()
               });
@@ -549,7 +553,7 @@ export default function App() {
         throw new Error("AI로부터 응답을 받지 못했습니다. 다시 시도해 주세요.");
       }
 
-      const data = {...JSON.parse(response.text),workspace:workspace==='products'?'products':'clients',clientId:analysisClientId || ''} as AnalysisData;
+      const data = {...JSON.parse(response.text),workspace:'clients',clientId:analysisClientId || ''} as AnalysisData;
       
       // 4. Save analysis to Firestore (After successful client-side analysis)
       await addDoc(collection(db, 'analysis_results'), {
@@ -618,9 +622,9 @@ export default function App() {
               <Activity className="text-white w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-white">PMO 운영실</h1>
+              <h1 className="text-lg font-bold tracking-tight text-white">{clientData?.template?.brand || 'PMO Insight'}</h1>
               <div className="flex items-center gap-2">
-                <p className="text-[10px] font-mono text-indigo-400 uppercase tracking-widest">프로젝트 통제 · 이슈 대응 · 경영 보고</p>
+                <p className="text-[10px] font-mono text-indigo-400 uppercase tracking-widest">요구사항 추적 · 지시 이행 · 위험 · 감리 대응 · 정기보고</p>
                 
               </div>
             </div>
@@ -681,7 +685,7 @@ export default function App() {
             </button>
 
             <button 
-              onClick={() => {if(workspace==='all')setWorkspace('clients');setActiveTab('upload');}}
+              onClick={() => setActiveTab('upload')}
               className={cn(
                 "p-2 rounded-lg transition-colors relative",
                 activeTab === 'upload' ? "bg-slate-800 text-indigo-400" : "hover:bg-slate-800 text-slate-400"
@@ -700,10 +704,9 @@ export default function App() {
       </header>
 
 
-      <div className="border-b border-slate-800 bg-slate-900/60"><div role="group" aria-label="관리 영역" className="max-w-7xl mx-auto flex flex-wrap px-4 py-3 gap-2">{([{id:'all',label:'통합 운영실'},{id:'clients',label:'고객 금융사 프로젝트'},{id:'products',label:'내 제품·사업'}] as const).map(item=><button key={item.id} aria-pressed={workspace===item.id} onClick={()=>switchWorkspace(item.id)} className={`px-4 py-2 rounded-lg text-sm font-semibold ${workspace===item.id?'bg-teal-400 text-slate-950':'text-slate-400 hover:bg-slate-800'}`}>{item.label}</button>)}</div></div>
-      {workspace!=='all' && <nav aria-label="PMO 주요 업무" className="border-b border-slate-800 bg-slate-950/60"><div className="max-w-7xl mx-auto flex overflow-x-auto px-4 gap-1">
-        {([{id:'home',label:'운영 현황'},{id:'connect',label:'실제 자료 연결'},{id:'steerco',label:'의사결정'},{id:'resources',label:'자원·일정'},{id:'ceoreport',label:'경영 보고'},{id:'upload',label:'자료 관리'}] as {id:PMOTab;label:string}[]).map(tab => <button key={tab.id} aria-current={activeTab === tab.id ? 'page' : undefined} disabled={!analysisData && !(portfolio && workspace==='products' && !isDemo) && workspace!=='clients' && tab.id !== 'home' && tab.id !== 'upload' && tab.id !== 'connect'} title={!analysisData && !(portfolio && workspace==='products' && !isDemo) && workspace!=='clients' && tab.id !== 'home' && tab.id !== 'upload' && tab.id !== 'connect' ? '자료 분석 후 이용할 수 있습니다' : undefined} onClick={() => navigate(tab.id)} className={`shrink-0 px-5 py-4 text-sm border-b-2 disabled:opacity-40 ${activeTab === tab.id ? 'text-teal-300 border-teal-400' : 'border-transparent hover:text-white'}`}>{tab.label}</button>)}
-      </div></nav>}
+      <nav aria-label="PMO 주요 업무" className="border-b border-slate-800 bg-slate-950/60"><div className="max-w-7xl mx-auto flex overflow-x-auto px-4 gap-1">
+        {TABS.map(tab => <button key={tab.id} aria-current={activeTab === tab.id ? 'page' : undefined} onClick={() => {if(isDemo && !['home','steerco','resources','ceoreport','upload'].includes(tab.id)){setIsDemo(false);setLegacyClientAnalysis(false);} navigate(tab.id);}} className={`shrink-0 px-4 py-4 text-sm border-b-2 ${activeTab === tab.id ? 'text-teal-300 border-teal-400' : 'border-transparent hover:text-white'}`}>{tab.label}</button>)}
+      </div></nav>
       {workspace==='clients' && legacyClientAnalysis && !isDemo && <div className="bg-teal-950/30 text-teal-200 text-sm px-4 py-3 text-center">고객 현장 사진 분석 · 선택 프로젝트에 자료를 구분해 저장합니다. <button className="underline ml-3" onClick={()=>{setLegacyClientAnalysis(false);setActiveTab('home');}}>고객 현황으로 돌아가기</button></div>}
       {isDemo && <div role="status" className="bg-amber-400/10 text-amber-200 text-sm text-center p-3">예시 데이터 시연 중 · 실제 프로젝트의 상태가 아닙니다. <button className="underline ml-3" onClick={() => {setIsDemo(false);setSelectedOptions({});setActiveTab('home');}}>시연 종료</button></div>}
 
@@ -728,7 +731,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {workspace==='all' ? <div className="lg:col-span-12 space-y-6"><h2 className="text-3xl text-white font-bold">통합 PMO 운영실</h2><p className="text-sm text-slate-400">고객 금융사 수행 프로젝트와 내 제품·사업의 현황을 한 곳에서 보고, 각 업무 방식에 맞게 관리합니다.</p><div className="grid md:grid-cols-2 gap-6"><section className="p-6 rounded-2xl bg-[#101720] border border-slate-800"><h3 className="text-xl text-white font-semibold">고객 금융사 프로젝트</h3><p className="text-sm text-slate-400 leading-7 mt-4">일정·통합테스트·이행·의사결정·산출물 검수</p><p className="text-2xl text-teal-300 mt-5">실제 고객 {clientData?.projects.filter(p=>p.classification==='client').length ?? 0}개</p><p className="text-xs text-slate-500 mt-3">시연 {clientData?.projects.filter(p=>p.classification==='sample').length ?? 0}개 · 참고자료 {clientData?.projects.filter(p=>p.classification==='reference').length ?? 0}개 별도</p><button className="text-teal-300 mt-6 text-sm" onClick={()=>switchWorkspace('clients')}>고객 프로젝트 관리 열기 →</button></section><section className="p-6 rounded-2xl bg-[#101720] border border-slate-800"><h3 className="text-xl text-white font-semibold">내 제품·사업</h3><p className="text-sm text-slate-400 leading-7 mt-4">아이디어·프로토타입·검증·사업화·운영 업데이트</p><p className="text-2xl text-teal-300 mt-5">관리 프로젝트 {portfolio ? portfolioMetrics(portfolio).projects : 0}개</p><p className="text-xs text-slate-500 mt-3">로컬·GitHub 근거와 사업 준비 과제를 확인합니다.</p><button className="text-teal-300 mt-6 text-sm" onClick={()=>switchWorkspace('products')}>내 제품·사업 관리 열기 →</button></section></div><p className="text-xs text-slate-500">실제 고객 실적·시연 샘플·과거 참고자료·제품 준비 현황은 서로 합산하지 않습니다. {user?'계정 전용 자료를 연결했습니다.':'로그인하면 계정 전용 현황을 확인할 수 있습니다.'}</p></div> : workspace==='clients' && !legacyClientAnalysis && !isDemo ? <div className="lg:col-span-12"><ClientWorkspace key={user?.uid || 'signed-out-clients'} snapshot={clientData} mode={activeTab} canSave={!!user} onSave={saveClients} onAnalyze={(projectId)=>{setAnalysisClientId(projectId);setLegacyClientAnalysis(true);setActiveTab('upload');}}/></div> : activeTab === 'connect' ? <div className="lg:col-span-12"><PortfolioConnect canSave={!!user && !isDemo} onSave={savePortfolio}/></div> : portfolio && workspace==='products' && !isDemo && activeTab !== 'upload' && (activeTab === 'home' || !analysisData) ? <div className="lg:col-span-12"><PortfolioOverview key={`${portfolio.checkedAt}-${activeTab}`} snapshot={portfolio} mode={activeTab} onConnect={()=>navigate('connect')}/></div> : activeTab === 'home' ? <div className="lg:col-span-12">{portfolio && workspace==='products' && !isDemo ? <PortfolioOverview key={portfolio.checkedAt} snapshot={portfolio} onConnect={()=>navigate('connect')}/> : <><PMOHome data={analysisData} isDemo={isDemo} fileCount={files.length} navigate={navigate} openDemo={openDemo} /><div className="mt-6 text-center"><button className="text-teal-300 text-sm underline" onClick={()=>navigate('connect')}>Mac·GitHub 실제 프로젝트 조사 자료 연결하기</button></div></>}</div> : <>
+        {!legacyClientAnalysis && !isDemo ? <div className="lg:col-span-12"><ClientWorkspace key={user?.uid || 'signed-out-clients'} snapshot={clientData} mode={activeTab} canSave={!!user} onSave={saveClients} onAnalyze={(projectId)=>{setAnalysisClientId(projectId);setLegacyClientAnalysis(true);setActiveTab('upload');}}/></div> : activeTab === 'home' ? <div className="lg:col-span-12"><PMOHome data={analysisData} isDemo={isDemo} fileCount={files.length} navigate={navigate} openDemo={openDemo} /></div> : <>
         {/* Left Column: Dashboard (Fixed Sidebar style) */}
         <div className="lg:col-span-4 space-y-6">
           {analysisData ? (

@@ -8,6 +8,10 @@ import {
   type ClientMaterial,
   type ClientSnapshot,
 } from "./clientPMO";
+import GovernancePanel, { GovernanceSummary, type GovMode } from "./GovernancePanel";
+import { defaultTemplate, type MethodTemplate } from "./governance";
+import { sampleGovernanceProject } from "./sampleProject";
+const GOV_MODES: string[] = ["trace", "directives", "risks", "audit", "report", "ask", "template"];
 const panel = "rounded-2xl border border-slate-800 bg-[#101720] p-5 md:p-6";
 const input =
   "bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm w-full";
@@ -57,6 +61,20 @@ export default function ClientWorkspace({
     }
   }, [snapshot?.checkedAt]);
   const project = draft.projects.find((p) => p.id === selected);
+  const template: MethodTemplate = draft.template ?? defaultTemplate();
+  const isGov = GOV_MODES.includes(mode);
+  const setTemplate = (t: MethodTemplate) => {
+    setDraft((s) => ({ ...s, template: t }));
+    setDirty(true);
+    setNotice("");
+  };
+  const addSample = () => {
+    const p = sampleGovernanceProject();
+    setDraft((s) => ({ ...s, projects: [...s.projects, p] }));
+    setSelected(p.id);
+    setDirty(true);
+    setNotice("시연 샘플 사업을 추가했습니다. 실제 고객 실적과 합산하지 않습니다.");
+  };
   const metrics = project ? clientMetrics(project) : null;
   const change = (next: ClientProject) => {
     setDraft((s) => ({
@@ -177,16 +195,22 @@ export default function ClientWorkspace({
       <section className="flex flex-wrap justify-between items-end gap-4">
         <div>
           <p className="text-xs text-teal-300 tracking-widest mb-3">
-            FINANCIAL CLIENT PMO
+            CLIENT PMO
           </p>
           <h2 className="text-3xl text-white font-bold">
-            고객 금융사 프로젝트 관리
+            고객 PMO 사업 관리
           </h2>
           <p className="mt-3 text-sm text-slate-400">
-            일정·품질·이슈·의사결정·산출물 검수를 프로젝트별로 관리합니다.
+            공공·금융 PMO 사업의 일정·품질·이슈·요구사항·지시 이행·감리 대응을 사업별로 관리합니다.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
+          <button
+            onClick={addSample}
+            className="border border-slate-700 px-4 py-2 rounded-lg text-sm"
+          >
+            시연 샘플 추가
+          </button>
           <button
             onClick={() => setCreating(!creating)}
             className="border border-slate-700 px-4 py-2 rounded-lg text-sm"
@@ -252,14 +276,14 @@ export default function ClientWorkspace({
           {notice}
         </p>
       )}
-      {(mode === "connect" || !project) && (
+      {(mode === "connect" || (!project && !isGov)) && (
         <section className={panel}>
           <h3 className="font-semibold text-white text-lg">
             고객 PMO 자료 연결
           </h3>
           <p className="text-sm text-slate-400 leading-7 my-4">
             고객 PMO 조사 JSON을 검토해 저장하거나 새 고객 프로젝트를
-            등록하세요. 내 제품·사업 포트폴리오와 별도 기록으로 관리합니다.
+            등록하세요. 처음이라면 「시연 샘플 추가」로 기능을 먼저 둘러볼 수 있습니다.
           </p>
           <input
             aria-label="고객 PMO 조사 JSON 파일"
@@ -321,7 +345,23 @@ export default function ClientWorkspace({
           <p className="text-xs text-slate-400 mt-3">{preview.sourceNote}</p>
         </dialog>
       )}
-      {project && metrics && (
+      {isGov && !project && (
+        <section className={panel}>
+          <p className="text-sm text-slate-400">
+            관리할 프로젝트가 없습니다. 「새 고객 프로젝트」 또는 「시연 샘플 추가」로 시작하세요.
+          </p>
+        </section>
+      )}
+      {isGov && project && (
+        <GovernancePanel
+          project={project}
+          template={template}
+          mode={mode as GovMode}
+          onChange={change}
+          onTemplate={setTemplate}
+        />
+      )}
+      {project && metrics && !isGov && (
         <>
           <details className={panel}>
             <summary className="cursor-pointer text-sm text-white font-semibold">
@@ -427,6 +467,7 @@ export default function ClientWorkspace({
               </section>
             ))}
           </div>
+          {mode === "home" && <GovernanceSummary project={project} />}
           {(mode === "home" || mode === "steerco") &&
             !!project.goLiveCriteria?.length && (
               <section className={panel}>

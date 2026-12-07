@@ -1,3 +1,4 @@
+import { parseGovernance, parseTemplate, type Governance, type MethodTemplate } from "./governance";
 export type ClientMaterial = {
   id: string;
   name: string;
@@ -55,11 +56,13 @@ export type ClientProject = {
     status: "미확인" | "작성중" | "검토중" | "승인";
     evidence: string;
   }[];
+  governance?: Governance;
 };
 export type ClientSnapshot = {
   kind: "client-pmo-v1";
   checkedAt: string;
   projects: ClientProject[];
+  template?: MethodTemplate;
 };
 const text = (x: unknown): x is string =>
   typeof x === "string" && x.length <= 15000;
@@ -181,7 +184,9 @@ export function parseClients(input: unknown): ClientSnapshot {
         !["미확인", "작성중", "검토중", "승인"].includes(d.status)
       )
         throw new Error("산출물 정보가 올바르지 않습니다.");
+    if (p.governance !== undefined) parseGovernance(p.governance);
   }
+  if (data.template !== undefined) parseTemplate(data.template);
   return data;
 }
 export function clientMetrics(project: ClientProject) {
