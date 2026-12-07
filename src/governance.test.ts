@@ -222,3 +222,61 @@ test("APMS import maps exported columns, upserts its own rows and never overwrit
   assert.equal(again.updated, 1);
   assert.equal(again.project.governance!.requirements.find((x) => x.id === "APMS-9")!.status, "설계");
 });
+
+test("perspectives split shortfalls by client, vendor and steering committee using PMS data", async () => {
+  const { perspectives, plannedProgress } = await import("./perspectives");
+  const p = sampleGovernanceProject();
+  const r = perspectives(p, defaultTemplate());
+  const titles = (v: string) => r.findings.filter((f) => f.view === v).map((f) => f.title);
+  assert.ok(titles("client").includes("업무정의(요건 확정) 지연"));
+  assert.ok(titles("client").includes("수행사 질의·요청에 대한 응답 지연"));
+  assert.ok(titles("client").includes("범위 증가(기준선 대비)"));
+  assert.ok(titles("vendor").includes("WBS 납기 지연"));
+  assert.ok(titles("vendor").includes("주간 보고 누락"));
+  assert.ok(titles("steerco").includes("상정이 필요한 결정 안건"));
+  assert.ok(titles("steerco").includes("연동 데이터 갱신 지연"));
+  const vendor = r.wbs.byParty.find((x) => x.party === "수행사")!;
+  assert.equal(vendor.spi, 0.83);
+  assert.deepEqual(r.cadence.missed.map((s) => s.end), ["2026-11-16"]);
+  assert.equal(r.findings.find((f) => f.title === "범위 증가(기준선 대비)")!.type, "과다");
+  // 계획 진척은 자료 기준일 기준 선형
+  assert.equal(plannedProgress({ planStart: "2026-11-01", planFinish: "2026-11-11" } as any, "2026-11-06"), 50);
+  // 데이터가 없으면 WBS·티켓 판정을 만들지 않는다
+  const empty = sampleGovernanceProject();
+  empty.governance = { ...empty.governance!, wbs: [], tickets: [], docs: [], sources: [] };
+  const e = perspectives(empty, defaultTemplate());
+  assert.ok(!e.findings.some((f) => f.title === "WBS 납기 지연" || f.title.includes("보고 누락")));
+  const report = periodicReport(p, defaultTemplate());
+  assert.match(report, /## 관점별 과부족/);
+  assert.equal(answer(p, "수행사 관점의 과부족은?", defaultTemplate()).rows.every((r) => r[0] === "수행사"), true);
+});
+
+test("Jira, MS Project WBS and Confluence exports import without manual entry", async () => {
+  const { toDay, inferParty } = await import("./apms");
+  assert.equal(toDay("01/Dec/26 10:00 AM"), "2026-12-01");
+  assert.equal(toDay("2026/12/1 09:00"), "2026-12-01");
+  assert.equal(toDay("2026. 12. 3."), "2026-12-03");
+  assert.equal(inferParty("", "발주기관 급여팀", ["발주"]), "발주사");
+  assert.equal(inferParty("", "홍길동", ["발주"]), "수행사");
+  const p = sampleGovernanceProject();
+  p.governance = { ...p.governance!, wbs: [], tickets: [], docs: [], sources: [] };
+  const tpl = { clientKeywords: ["현업", "김과장"] };
+  const jira = parseCsv("Issue key,Summary,Issue Type,Status,Priority,Assignee,Reporter,Created,Resolved\nPRJ-1,기준 확인,Question,Open,High,김과장,이개발,10/Nov/26 9:00 AM,\nPRJ-2,반올림 오류,Bug,Done,Highest,이개발,현업 담당,20/Nov/26 9:00 AM,\n");
+  const r1 = importApms(p, "tickets", jira, guessMapping("tickets", Object.keys(jira[0])), "2026-11-30", "Jira", tpl);
+  const t = r1.project.governance!.tickets;
+  assert.deepEqual(t.map((x) => [x.type, x.raisedBy, x.assignedTo]), [["질의", "수행사", "발주사"], ["결함", "발주사", "수행사"]]);
+  assert.equal(t[1].resolved, "2026-11-30"); // 해결일 열이 비었지만 상태가 Done
+  assert.equal(t[0].evidence, "Jira:PRJ-1 (2026-11-30 내보내기)");
+  const wbs = parseCsv("Unique ID,Task Name,Resource Names,Start,Finish,Baseline Finish,% Complete\n1,요건 확정(급여),현업 급여팀,2026-11-01,2026-11-10,2026-11-10,50%\n2,급여 모듈 개발,업무2팀,2026-11-01,2026-11-30,2026-11-20,70%\n");
+  const r2 = importApms(r1.project, "wbs", wbs, guessMapping("wbs", Object.keys(wbs[0])), "2026-11-30", "WBS", tpl);
+  assert.deepEqual(r2.project.governance!.wbs.map((x) => [x.party, x.kind, x.progress]), [["발주사", "업무정의", 50], ["수행사", "개발", 70]]);
+  const cf = [{ "Page ID": "9", Title: "11월 4주 주간보고", Created: "2026-11-27", Creator: "PMO" }];
+  const r3 = importApms(r2.project, "docs", cf, guessMapping("docs", Object.keys(cf[0])), "2026-11-30", "Confluence", tpl);
+  assert.equal(r3.project.governance!.docs[0].kind, "주간보고");
+  assert.deepEqual(r3.project.governance!.sources.map((s) => s.name), ["Jira", "WBS(MS Project)", "Confluence"]);
+  // 같은 원천에서 다시 받으면 갱신
+  const again = importApms(r3.project, "wbs", [{ ...wbs[0], "% Complete": "100%" }], guessMapping("wbs", Object.keys(wbs[0])), "2026-12-05", "WBS", tpl);
+  assert.equal(again.updated, 1);
+  assert.equal(again.project.governance!.wbs[0].progress, 100);
+  assert.equal(again.project.governance!.sources.find((s) => s.name === "WBS(MS Project)")!.importedOn, "2026-12-05");
+});

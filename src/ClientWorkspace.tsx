@@ -12,7 +12,7 @@ import GovernancePanel, { GovernanceSummary, type GovMode } from "./GovernancePa
 import { defaultTemplate, type MethodTemplate } from "./governance";
 import { sampleFinanceProject, sampleGovernanceProject } from "./sampleProject";
 import { DOMAINS, standardFor, type Domain } from "./byeolpyo5";
-const GOV_MODES: string[] = ["legal", "actions", "trace", "risks", "audit", "fp", "staffing", "security", "stakeholders", "lessons", "report", "ask", "template", "apms"];
+const GOV_MODES: string[] = ["views", "legal", "actions", "trace", "risks", "audit", "fp", "staffing", "security", "stakeholders", "lessons", "report", "ask", "template", "apms"];
 const panel = "rounded-2xl border border-slate-800 bg-[#101720] p-5 md:p-6";
 const input =
   "bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm w-full";

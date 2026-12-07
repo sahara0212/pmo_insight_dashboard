@@ -7,7 +7,8 @@ import {
   STAFF_STATUS, STANCES, SUB_STATUS, type MethodTemplate,
 } from "./governance";
 import { fpReview, kpiReview, lessonsReview, lessonsToTemplate, mmReview, securityReview, stakeholderReview, staffingReview, subcontractReview } from "./compliance";
-import { APMS_ENTITIES, guessMapping, importApms, parseCsv, type ApmsEntity, type ApmsMapping } from "./apms";
+import { APMS_ENTITIES, PMS_SOURCES, guessMapping, importApms, isImported, parseCsv, type ApmsEntity, type ApmsMapping, type PmsSource } from "./apms";
+import { PmsData } from "./PerspectivePanel";
 import { ActBtn, Empty, Field, Head, Legal, NumField, Select, Stat, Stats, Table, btn, input, panel, td, uid, type Sub } from "./govUi";
 
 const fin = (p: ClientProject) => p.domain === "finance";
@@ -345,14 +346,17 @@ export function Lessons({ project, g, set, template, onTemplate }: Sub & { templ
   );
 }
 
-// N7. APMS 연동: APMS를 대체하지 않고, APMS 내보내기 자료를 읽어 분석·보고 계층에 올린다.
-export function Apms({ project, onChange }: { project: ClientProject; onChange: (p: ClientProject) => void }) {
-  const [entity, setEntity] = useState<ApmsEntity>("requirements");
+// N7. PMS 연동: Jira·WBS·Confluence·APMS를 대체하지 않고, 내보내기 자료를 읽어 분석·보고 계층에 올린다.
+export function Apms({ project, onChange, template }: { project: ClientProject; onChange: (p: ClientProject) => void; template: MethodTemplate }) {
+  const [source, setSource] = useState<PmsSource>("Jira");
+  const [entity, setEntity] = useState<ApmsEntity>("tickets");
   const [rows, setRows] = useState<Record<string, string>[]>([]);
   const [map, setMap] = useState<ApmsMapping>({});
   const [exportedOn, setExportedOn] = useState<string>(project.asOf ?? "");
   const [notice, setNotice] = useState("");
   const columns = rows[0] ? Object.keys(rows[0]) : [];
+  const entities = PMS_SOURCES[source].entities as readonly ApmsEntity[];
+  const pickSource = (s: PmsSource) => { setSource(s); const e = PMS_SOURCES[s].entities[0] as ApmsEntity; setEntity(e); setMap(guessMapping(e, columns)); };
   const load = async (file?: File) => {
     if (!file) return;
     try {
@@ -370,34 +374,43 @@ export function Apms({ project, onChange }: { project: ClientProject; onChange: 
     }
   };
   const run = () => {
-    const r = importApms(project, entity, rows, map, exportedOn || null);
+    const r = importApms(project, entity, rows, map, exportedOn || null, source, template);
     onChange(r.project);
-    setNotice(`${APMS_ENTITIES[entity].label}: 추가 ${r.added} · 갱신 ${r.updated} · 건너뜀 ${r.skipped}(ID 없음 또는 PMO Insight에서 직접 입력한 같은 ID). 저장하면 반영됩니다.`);
+    setNotice(`${PMS_SOURCES[source].label} ${APMS_ENTITIES[entity].label}: 추가 ${r.added} · 갱신 ${r.updated} · 건너뜀 ${r.skipped}(ID 없음 또는 PMO Insight에서 직접 입력한 같은 ID). 저장하면 반영됩니다.`);
   };
-  const fromApms = [
-    ...(project.governance?.requirements ?? []), ...(project.governance?.staff ?? []), ...(project.governance?.audits ?? []), ...project.issues, ...project.deliverables,
-  ].filter((x) => x.evidence.startsWith("APMS:")).length;
+  const g = project.governance;
+  const imported = [
+    ...(g?.requirements ?? []), ...(g?.staff ?? []), ...(g?.audits ?? []), ...(g?.wbs ?? []), ...(g?.tickets ?? []), ...(g?.docs ?? []), ...project.issues, ...project.deliverables,
+  ].filter((x) => isImported(x.evidence)).length;
   return (
     <>
       <section className={panel}>
-        <Head title="APMS 연동 · 분석·보고 계층" note="PMO Insight는 수행사의 기존 관리 시스템(APMS)을 대체하지 않습니다. APMS가 원장(原帳)이고, PMO Insight는 그 데이터를 읽어 별표 5 판정·조치 지시 추적·정기보고·질의를 얹습니다." />
-        <div className="grid md:grid-cols-3 gap-3 text-sm">
-          <div className="bg-slate-900 rounded-xl p-4"><p className="text-xs text-slate-400">연결 방식</p><p className="text-white mt-1">내보내기 파일(CSV·JSON) 가져오기</p><p className="text-xs text-slate-500 mt-1">읽기 전용. API·DB 직접 연결은 APMS 데이터 범위 확인 후 미소 DRS 가상화로 붙입니다.</p></div>
-          <div className="bg-slate-900 rounded-xl p-4"><p className="text-xs text-slate-400">APMS 출처 기록</p><p className="text-2xl text-white mt-1">{fromApms}건</p><p className="text-xs text-slate-500 mt-1">근거가 「APMS:」로 시작하는 행</p></div>
-          <div className="bg-slate-900 rounded-xl p-4"><p className="text-xs text-slate-400">충돌 규칙</p><p className="text-white mt-1">같은 ID는 APMS 값으로 갱신</p><p className="text-xs text-slate-500 mt-1">PMO Insight에서 직접 입력한 기록은 덮어쓰지 않습니다.</p></div>
+        <Head title="PMS 연동 · 분석·보고 계층" note="PMO Insight는 사업에 이미 있는 PMS(Jira·Confluence·MS Project WBS·APMS)를 대체하지 않습니다. PMS가 원장이고, PMO Insight는 내보내기 자료를 읽어 관점별 과부족·관리 기준 판정·조치 지시 추적·정기보고를 얹습니다. PMO가 같은 내용을 다시 입력하지 않게 하는 것이 원칙입니다." />
+        <div className="grid md:grid-cols-4 gap-3 text-sm">
+          {(Object.keys(PMS_SOURCES) as PmsSource[]).map((k) => {
+            const s = g?.sources.find((x) => x.name.startsWith(k));
+            return (
+              <button key={k} onClick={() => pickSource(k)} className={`text-left bg-slate-900 rounded-xl p-4 border ${source === k ? "border-teal-400" : "border-transparent"}`}>
+                <p className="text-white">{PMS_SOURCES[k].label}</p>
+                <p className="text-xs text-slate-500 mt-1">{PMS_SOURCES[k].hint}</p>
+                <p className="text-xs mt-2 text-slate-400">{s ? `마지막 가져오기 ${s.importedOn ?? "일자 미상"} · ${s.rows}행` : "아직 없음"}</p>
+              </button>
+            );
+          })}
         </div>
+        <p className="text-xs text-slate-500 mt-3">PMS 출처 기록 {imported}건 · 같은 ID는 다시 가져오면 갱신되고, PMO Insight에서 직접 입력한 기록은 덮어쓰지 않습니다. API·DB 직접 연결은 사업별 데이터 범위 확인 후 미소 DRS 가상화로 붙입니다.</p>
       </section>
       <section className={panel}>
-        <Head title="APMS 내보내기 가져오기" note="대상 대장을 고르고 파일을 올리면 열 이름을 추정해 연결합니다. 연결을 확인한 뒤 가져오세요." />
+        <Head title={`${PMS_SOURCES[source].label} 내보내기 가져오기`} note={`담당자 이름에 「${template.clientKeywords.join("·")}」이 있으면 발주사로 구분합니다(방법론 템플릿에서 바꿀 수 있음).`} />
         <div className="grid md:grid-cols-[12rem_10rem_minmax(0,1fr)] gap-3 items-end">
-          <label className="text-sm">대상 대장<div className="mt-2"><Select label="대상 대장" value={APMS_ENTITIES[entity].label} options={Object.values(APMS_ENTITIES).map((x) => x.label)} onChange={(v) => { const e = (Object.keys(APMS_ENTITIES) as ApmsEntity[]).find((k) => APMS_ENTITIES[k].label === v)!; setEntity(e); setMap(guessMapping(e, columns)); }} /></div></label>
+          <label className="text-sm">대상<div className="mt-2"><Select label="대상" value={APMS_ENTITIES[entity].label} options={entities.map((e) => APMS_ENTITIES[e].label)} onChange={(v) => { const e = entities.find((k) => APMS_ENTITIES[k].label === v)!; setEntity(e); setMap(guessMapping(e, columns)); }} /></div></label>
           <label className="text-sm">내보낸 날짜<Field label="내보낸 날짜" type="date" value={exportedOn} onChange={setExportedOn} /></label>
-          <label className="text-sm">파일(CSV·JSON)<input aria-label="APMS 내보내기 파일" type="file" accept=".csv,.json,text/csv,application/json" className="block text-sm w-full mt-2" onChange={(e) => void load(e.target.files?.[0])} /></label>
+          <label className="text-sm">파일(CSV·JSON)<input aria-label="PMS 내보내기 파일" type="file" accept=".csv,.json,text/csv,application/json" className="block text-sm w-full mt-2" onChange={(e) => void load(e.target.files?.[0])} /></label>
         </div>
         {notice && <p role="status" className="text-xs text-teal-200 mt-3">{notice}</p>}
         {columns.length > 0 && (
           <>
-            <div className="grid sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-5">{APMS_ENTITIES[entity].fields.map((f) => (
+            <div className="grid sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-5">{APMS_ENTITIES[entity].fields.map((f) => (
               <label key={f} className="text-xs text-slate-400">{f}{f === "id" ? " (필수)" : ""}
                 <select aria-label={`${f} 열`} className={`${input} mt-1`} value={map[f] ?? ""} onChange={(e) => setMap({ ...map, [f]: e.target.value })}><option value="">연결 안 함</option>{columns.map((c) => <option key={c}>{c}</option>)}</select>
               </label>
@@ -408,6 +421,7 @@ export function Apms({ project, onChange }: { project: ClientProject; onChange: 
           </>
         )}
       </section>
+      <PmsData project={project} />
     </>
   );
 }

@@ -10,6 +10,7 @@ import {
 import { SAMPLE_QUESTIONS, answer, legalCoverage, periodicReport, type TaskState } from "./compliance";
 import { ActBtn, Empty, Field, Head, Legal, Select, Stat, Stats, Table, btn, input, list, panel, td, th, uid, type Sub } from "./govUi";
 import { Apms, Fp, Lessons, Security, Staffing, Stakeholders } from "./GovernanceModules";
+import { Perspectives } from "./PerspectivePanel";
 
 export type GovMode = ModuleId | "template" | "apms";
 
@@ -30,6 +31,7 @@ export default function GovernancePanel({
   const sub = { project, g, set };
   return (
     <div className="space-y-6">
+      {mode === "views" && <Perspectives {...sub} template={template} />}
       {mode === "legal" && <LegalBoard {...sub} template={template} />}
       {mode === "actions" && <Actions {...sub} />}
       {mode === "trace" && <Trace {...sub} template={template} />}
@@ -42,7 +44,7 @@ export default function GovernancePanel({
       {mode === "lessons" && <Lessons {...sub} template={template} onTemplate={onTemplate} />}
       {mode === "report" && <Report project={project} template={template} />}
       {mode === "ask" && <Ask project={project} template={template} />}
-      {mode === "apms" && <Apms project={project} onChange={onChange} />}
+      {mode === "apms" && <Apms project={project} onChange={onChange} template={template} />}
       {mode === "template" && <Template project={project} template={template} onTemplate={onTemplate} />}
     </div>
   );
@@ -468,11 +470,13 @@ function Template({ project, template, onTemplate }: { project: ClientProject; t
     <>
       <section className={panel}>
         <Head title="방법론 템플릿 · 화이트라벨 설정" note="기본 계층은 관리 기준 세부업무(공공 별표 5 · 금융 M/M 기준)이고, 그 위에 회사 방법론(단계별 산출물·점검표)을 덮어씁니다. 저장하면 모든 프로젝트에 적용됩니다." />
-        <div className="grid md:grid-cols-5 gap-4">
+        <div className="grid md:grid-cols-4 gap-4">
           <label className="text-sm">제품 표시 이름<input className={`${input} mt-2`} maxLength={60} value={template.brand} onChange={(e) => set({ brand: e.target.value })} /></label>
           <label className="text-sm">방법론 출처<input className={`${input} mt-2`} maxLength={120} value={template.owner} onChange={(e) => set({ owner: e.target.value })} /></label>
           <label className="text-sm">PMO 유형<div className="mt-2"><Select label="PMO 유형" value={template.pmoType} options={PMO_TYPES} onChange={(v) => set({ pmoType: v })} /></div></label>
           <label className="text-sm">보고 주기<div className="mt-2"><Select label="보고 주기" value={template.reportCadence} options={["주간", "격주", "월간"] as const} onChange={(v) => set({ reportCadence: v })} /></div></label>
+          <label className="text-sm">발주사 구분 낱말(쉼표)<input className={`${input} mt-2`} defaultValue={template.clientKeywords.join(", ")} onBlur={(e) => set({ clientKeywords: list(e.target.value).slice(0, 50) })} /></label>
+          <label className="text-sm">응답 지연 기준(일)<input type="number" min={1} max={60} className={`${input} mt-2`} value={template.responseDays} onChange={(e) => set({ responseDays: Math.min(60, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></label>
           <label className="text-sm">하도급 점검 한도(%)<input type="number" min={0} max={100} className={`${input} mt-2`} value={template.subcontractLimit} onChange={(e) => set({ subcontractLimit: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} /></label>
         </div>
         <fieldset className="mt-5"><legend className="text-sm mb-2">사용 모듈</legend>

@@ -67,9 +67,15 @@ export const OPINION_STATUS = ["반영", "검토중", "미반영"] as const;
 export const CHANGE_ACT_KINDS = ["변화관리", "교육", "홍보"] as const;
 export const CHANGE_ACT_STATUS = ["계획", "진행", "완료"] as const;
 export const TASK_RECORD_STATUS = ["수행", "진행", "해당없음"] as const;
+// PMS 연동 데이터(WBS·티켓·문서). PMO Insight는 원장이 아니므로 이 데이터는 가져오기로만 채우고 화면에서 고치지 않는다.
+export const PARTIES = ["발주사", "수행사", "공동"] as const;
+export const WBS_KINDS = ["업무정의", "설계", "개발", "개발테스트", "현업테스트", "의사결정", "보고", "이행", "기타"] as const;
+export const TICKET_TYPES = ["질의", "요청", "결함", "작업", "이슈"] as const;
+export const DOC_KINDS = ["주간보고", "월간보고", "회의록", "위원회보고", "이행보고서", "기타"] as const;
 
 export const MODULES = {
-  legal: "법정 업무(별표 5)",
+  views: "관점별 과부족",
+  legal: "관리 기준 현황",
   actions: "조치 지시",
   trace: "요구사항 추적",
   risks: "위험·변경",
@@ -238,6 +244,37 @@ export type ChangeActivity = {
 export type Kpi = { id: string; stage: Stage; name: string; unit: string; target: number; actual: number | null; higherIsBetter: boolean; evidence: string };
 export type TaskRecord = { taskId: string; status: (typeof TASK_RECORD_STATUS)[number]; date: string | null; evidence: string };
 
+export type Party = (typeof PARTIES)[number];
+export type WbsTask = {
+  id: string;
+  name: string;
+  owner: string;
+  party: Party;
+  kind: (typeof WBS_KINDS)[number];
+  planStart: string | null;
+  planFinish: string | null;
+  baselineFinish: string | null;
+  actualFinish: string | null;
+  progress: number;
+  evidence: string;
+};
+export type Ticket = {
+  id: string;
+  type: (typeof TICKET_TYPES)[number];
+  title: string;
+  raisedBy: Party;
+  assignedTo: Party;
+  assignee: string;
+  priority: string;
+  status: string;
+  created: string | null;
+  resolved: string | null;
+  reopened: number;
+  evidence: string;
+};
+export type ReportDoc = { id: string; kind: (typeof DOC_KINDS)[number]; title: string; date: string | null; author: string; evidence: string };
+export type DataSource = { name: string; importedOn: string | null; rows: number };
+
 export type Governance = {
   requirements: Requirement[];
   risks: Risk[];
@@ -256,6 +293,10 @@ export type Governance = {
   changeActivities: ChangeActivity[];
   kpis: Kpi[];
   taskRecords: TaskRecord[];
+  wbs: WbsTask[];
+  tickets: Ticket[];
+  docs: ReportDoc[];
+  sources: DataSource[];
 };
 export type MethodTemplate = {
   brand: string;
@@ -269,6 +310,10 @@ export type MethodTemplate = {
   excludedTasks: string[];
   // 하도급 총 비율 점검 한도(%). 발주기관 기준에 맞춰 조정한다.
   subcontractLimit: number;
+  // 담당자·부서 이름에 이 낱말이 있으면 발주사로 본다(PMS 가져오기 때 발주사·수행사 구분)
+  clientKeywords: string[];
+  // 응답·결정 지연으로 볼 기준 일수
+  responseDays: number;
 };
 
 // 최소한의 PMO 관리 대상만 갖는 대상 프로젝트 형태. clientPMO.ts와 순환 참조를 피한다.
@@ -288,7 +333,7 @@ export type GovProject = {
 
 const LISTS = [
   "requirements", "risks", "changes", "decisions", "actions", "audits", "baselines", "fp", "staff", "subcontracts",
-  "security", "scans", "lessons", "stakeholders", "changeActivities", "kpis", "taskRecords",
+  "security", "scans", "lessons", "stakeholders", "changeActivities", "kpis", "taskRecords", "wbs", "tickets", "docs", "sources",
 ] as const;
 export const emptyGovernance = (): Governance => Object.fromEntries(LISTS.map((k) => [k, []])) as unknown as Governance;
 
@@ -317,6 +362,8 @@ export function defaultTemplate(): MethodTemplate {
     modules: Object.fromEntries(Object.keys(MODULES).map((k) => [k, true])) as Record<ModuleId, boolean>,
     excludedTasks: [],
     subcontractLimit: 50,
+    clientKeywords: ["발주", "현업", "고객", "은행", "공단"],
+    responseDays: 5,
   };
 }
 
@@ -406,6 +453,10 @@ export function parseGovernance(input: unknown): Governance {
   check(g.stakeholders, "이해관계자", (s) => text(s.name, 100) && text(s.org, 200) && score(s.influence) && score(s.interest) && oneOf(STANCES, s.stance) && arr(s.opinions, 500) && s.opinions.every((o: any) => o && text(o.id, 200) && date(o.date) && text(o.text) && oneOf(OPINION_STATUS, o.status) && text(o.reason) && text(o.evidence)) && text(s.evidence), "이해관계자 정보를 확인하세요. 영향도와 관심도는 1~5입니다.");
   check(g.changeActivities, "변화관리 활동", (c) => oneOf(STAGES, c.stage) && oneOf(CHANGE_ACT_KINDS, c.kind) && text(c.title) && text(c.target) && date(c.due) && oneOf(CHANGE_ACT_STATUS, c.status) && text(c.evidence), "변화관리 활동을 확인하세요.");
   check(g.kpis, "성과지표", (k) => oneOf(STAGES, k.stage) && text(k.name) && text(k.unit, 30) && num(k.target) && (k.actual === null || num(k.actual)) && typeof k.higherIsBetter === "boolean" && text(k.evidence), "성과지표를 확인하세요.");
+  check(g.wbs, "WBS", (w) => text(w.name) && text(w.owner, 200) && oneOf(PARTIES, w.party) && oneOf(WBS_KINDS, w.kind) && date(w.planStart) && date(w.planFinish) && date(w.baselineFinish) && date(w.actualFinish) && num(w.progress) && w.progress >= 0 && w.progress <= 100 && text(w.evidence), "WBS 작업 정보를 확인하세요. 진척률은 0~100입니다.");
+  check(g.tickets, "티켓", (x) => oneOf(TICKET_TYPES, x.type) && text(x.title) && oneOf(PARTIES, x.raisedBy) && oneOf(PARTIES, x.assignedTo) && text(x.assignee, 200) && text(x.priority, 30) && text(x.status, 60) && date(x.created) && date(x.resolved) && Number.isInteger(x.reopened) && x.reopened >= 0 && text(x.evidence), "티켓 정보를 확인하세요.");
+  check(g.docs, "보고서·회의록", (d) => oneOf(DOC_KINDS, d.kind) && text(d.title) && date(d.date) && text(d.author, 200) && text(d.evidence), "보고서·회의록 정보를 확인하세요.");
+  for (const x of g.sources) if (!x || !text(x.name, 60) || !date(x.importedOn) || !Number.isInteger(x.rows)) fail("연동 이력을 확인하세요.");
   const seen = new Set<string>();
   for (const r of g.taskRecords) {
     if (!r || !ALL_TASKS.some((t) => t.id === r.taskId) || seen.has(r.taskId) || !oneOf(TASK_RECORD_STATUS, r.status) || !date(r.date) || !text(r.evidence)) fail("별표 5 세부업무 수행 기록을 확인하세요.");
@@ -423,6 +474,8 @@ export function parseTemplate(input: unknown): MethodTemplate {
     modules: { ...base.modules, ...(raw.modules && typeof raw.modules === "object" ? Object.fromEntries(Object.entries(raw.modules).filter(([k]) => k in MODULES)) : {}) },
     excludedTasks: raw.excludedTasks ?? [],
     subcontractLimit: raw.subcontractLimit ?? base.subcontractLimit,
+    clientKeywords: raw.clientKeywords ?? base.clientKeywords,
+    responseDays: raw.responseDays ?? base.responseDays,
   };
   if (raw.modules && typeof raw.modules.directives === "boolean" && raw.modules.actions === undefined) t.modules.actions = raw.modules.directives;
   if (
@@ -430,7 +483,8 @@ export function parseTemplate(input: unknown): MethodTemplate {
     !["주간", "격주", "월간"].includes(t.reportCadence) || !arr(t.phases, 30) || !arr(t.checklist, 300) ||
     !Object.keys(MODULES).every((k) => typeof (t.modules as any)[k] === "boolean") ||
     !arr(t.excludedTasks, 100) || !t.excludedTasks.every((id) => ALL_TASKS.some((x) => x.id === id)) ||
-    !num(t.subcontractLimit) || t.subcontractLimit < 0 || t.subcontractLimit > 100
+    !num(t.subcontractLimit) || t.subcontractLimit < 0 || t.subcontractLimit > 100 ||
+    !arr(t.clientKeywords, 50) || !t.clientKeywords.every((k) => text(k, 40)) || !Number.isInteger(t.responseDays) || t.responseDays < 1 || t.responseDays > 60
   )
     fail("방법론 템플릿 형식을 확인하세요.");
   for (const p of t.phases) if (!p || !text(p.name, 60) || !arr(p.requiredDeliverables, 100) || !p.requiredDeliverables.every((d) => text(d, 200))) fail("단계별 필수 산출물을 확인하세요.");

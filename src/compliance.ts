@@ -1,5 +1,6 @@
 // 별표 5 세부업무 수행 현황, 신규 관리 항목(N1~N6), 12개 관리항목 순 정기보고(U6), 자연어 질의(U7).
 // 판정은 모두 관리 대장의 기록에서 계산하며, 기록이 없으면 "기록 없음"으로 둔다.
+import { VIEWS, perspectives } from "./perspectives";
 import { AREAS, STAGES, standardFor, tasksFor, type Area, type FinanceTask, type LegalTask } from "./byeolpyo5";
 import {
   ACTION_SOURCES, GRADES, actionStatus, auditSummary, emptyGovernance, requiredDeliverableGaps, riskLevel, riskScore,
@@ -248,6 +249,7 @@ export function legalCoverage(p: GovProject, t: MethodTemplate) {
 export function periodicReport(p: GovProject, t: MethodTemplate) {
   const c = context(p, t);
   const lc = legalCoverage(p, t);
+  const pv = perspectives(p, t);
   const label = { client: "실제 고객 프로젝트", sample: "시연 샘플", reference: "현장 참고자료" }[p.classification];
   const total = p.tests.reduce((n, x) => n + x.total, 0);
   const passed = p.tests.reduce((n, x) => n + x.passed, 0);
@@ -301,6 +303,12 @@ export function periodicReport(p: GovProject, t: MethodTemplate) {
     `- 세부업무 ${lc.applicable}개 중 수행 ${lc.done} · 일부 ${lc.partial} · 점검 필요 ${lc.attention} · 기록 없음 ${lc.none}${lc.excluded ? ` · 제외 ${lc.excluded}` : ""}`,
     `- 조치 지시 미이행 ${c.ac.open.length}건(기한 경과 ${c.ac.overdue.length}건) · PMO 확인 대기 ${c.ac.unconfirmed.length}건`,
     "",
+    "## 관점별 과부족",
+    ...pv.views.flatMap((v) => [
+      `- ${VIEWS[v.view].label}: 부족 ${v.short} · 과다 ${v.over}(높음 ${v.high})`,
+      ...v.findings.filter((f) => f.severity !== "낮음").map((f) => `  - [${f.type}·${f.severity}] ${f.title}: ${f.metric} · 근거 ${f.evidence}`),
+    ]),
+    "",
     ...AREAS.flatMap((a, i) => {
       const x = area(a);
       const tasks = lc.rows.filter((r) => r.task.stage === "집행" && r.task.area === a && r.state !== "제외");
@@ -321,6 +329,7 @@ export function periodicReport(p: GovProject, t: MethodTemplate) {
 // 온프레미스 LLM·NL2SQL 연결 전 단계의 규칙 기반 응답기이며, 모든 답에 근거 열을 붙인다.
 export type Answer = { intent: string; title: string; headers: string[]; rows: string[][]; note: string };
 const INTENTS: { id: string; words: string[] }[] = [
+  { id: "view", words: ["발주사", "고객사", "수행사", "위원회", "스티어링", "과부족", "관점"] },
   { id: "legal", words: ["별표", "세부업무", "법정", "규정", "50개"] },
   { id: "directive", words: ["지시", "이행", "후속", "조치사항", "결정사항"] },
   { id: "audit", words: ["감리", "지적", "시정", "개선권고"] },
@@ -340,6 +349,8 @@ const INTENTS: { id: string; words: string[] }[] = [
   { id: "issue", words: ["이슈", "문제", "쟁점"] },
 ];
 export const SAMPLE_QUESTIONS = [
+  "발주사가 제때 못 하고 있는 것은?",
+  "수행사 관점의 과부족은?",
   "별표 5 세부업무 중 점검이 필요한 것은?",
   "기한이 지난 조치 지시는?",
   "필수 개선권고 중 조치 중인 감리 지적은?",
@@ -356,8 +367,14 @@ export function answer(p: GovProject, question: string, t?: MethodTemplate): Ans
   const topN = Number(q.match(/(\d+)\s*(개|건)/)?.[1]) || 10;
   const g = gov(p);
   const basis = `자료 기준일 ${p.asOf ?? "미확인"}`;
-  const tpl = t ?? ({ excludedTasks: [], subcontractLimit: 50, phases: [], owner: "기본", reportCadence: "주간", pmoType: "통제형" } as unknown as MethodTemplate);
+  const tpl = t ?? ({ excludedTasks: [], subcontractLimit: 50, phases: [], owner: "기본", reportCadence: "주간", pmoType: "통제형", clientKeywords: [], responseDays: 5 } as unknown as MethodTemplate);
   switch (intent) {
+    case "view": {
+      const pv = perspectives(p, tpl);
+      const view = /수행사/.test(q) ? "vendor" : /위원회|스티어링/.test(q) ? "steerco" : /발주사|고객사/.test(q) ? "client" : null;
+      const list = pv.findings.filter((f) => !view || f.view === view);
+      return { intent, title: view ? `${VIEWS[view].label} 관점 과부족` : "관점별 과부족", headers: ["관점", "구분", "심각도", "항목", "지표", "근거"], rows: list.slice(0, Math.max(topN, 12)).map((f) => [VIEWS[f.view].label, f.type, f.severity, f.title, f.metric, f.evidence]), note: `${basis} · WBS·티켓·보고서 연동 데이터와 관리 대장 기준` };
+    }
     case "legal": {
       const lc = legalCoverage(p, tpl);
       const list = /점검|필요|미흡|안 한|없는/.test(q) ? lc.rows.filter((r) => r.state === "점검 필요" || r.state === "기록 없음") : lc.rows;
