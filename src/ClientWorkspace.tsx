@@ -40,17 +40,25 @@ export default function ClientWorkspace({
   role: Role;
   onNavigate: (tab: PMOTab) => void;
 }) {
-  const [draft, setDraft] = useState<ClientSnapshot>(
-    snapshot ?? {
-      kind: "client-pmo-v1",
-      checkedAt: new Date().toISOString(),
-      projects: [],
-    },
+  // 저장된 사업이 없으면(처음 방문·로그인 전) 공공·금융 시연 샘플을 바로 띄운다. 저장하지 않으면 계정에 남지 않는다.
+  const [draft, setDraft] = useState<ClientSnapshot>(() =>
+    snapshot?.projects.length
+      ? snapshot
+      : {
+          kind: "client-pmo-v1",
+          checkedAt: new Date().toISOString(),
+          projects: [sampleGovernanceProject(), sampleFinanceProject()],
+          ...(snapshot?.template ? { template: snapshot.template } : {}),
+        },
   );
   const [selected, setSelected] = useState(draft.projects[0]?.id ?? "");
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(
+    snapshot?.projects.length
+      ? ""
+      : "시연 샘플(공공·금융) 2개를 띄워 두었습니다. 둘러보기용이며 실제 실적에 합산하지 않고, 「현황 저장」을 누르지 않으면 계정에 남지 않습니다.",
+  );
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [client, setClient] = useState("");
@@ -61,8 +69,9 @@ export default function ClientWorkspace({
   const [materialPage, setMaterialPage] = useState(0);
   const [copied, setCopied] = useState("");
   useEffect(() => {
-    if (snapshot && !dirty) {
+    if (snapshot && snapshot.projects.length && !dirty) {
       setDraft(snapshot);
+      setNotice("");
       setSelected((previous) =>
         snapshot.projects.some((p) => p.id === previous)
           ? previous
