@@ -8,6 +8,16 @@ import {
   type ClientMaterial,
   type ClientSnapshot,
 } from "./clientPMO";
+import GovernancePanel, { GovernanceSummary, type GovMode } from "./GovernancePanel";
+import { defaultTemplate, type MethodTemplate } from "./governance";
+import { sampleFinanceProject, sampleGovernanceProject } from "./sampleProject";
+import { DOMAINS, standardFor, type Domain } from "./byeolpyo5";
+import { canEdit, ROLES, type Role } from "./access";
+import { recordTrend } from "./trend";
+import { HomeVisual } from "./TabVisuals";
+import { ExecSummary, Members, TrendPanel } from "./ExecPanels";
+const PANEL_MODES: string[] = ["exec", "trend", "members"];
+const GOV_MODES: string[] = ["views", "legal", "actions", "trace", "risks", "audit", "fp", "staffing", "security", "stakeholders", "lessons", "report", "ask", "template", "apms"];
 const panel = "rounded-2xl border border-slate-800 bg-[#101720] p-5 md:p-6";
 const input =
   "bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm w-full";
@@ -21,34 +31,48 @@ export default function ClientWorkspace({
   mode,
   canSave,
   onSave,
-  onAnalyze,
+  role,
+  onNavigate,
 }: {
   snapshot: ClientSnapshot | null;
   mode: PMOTab;
   canSave: boolean;
   onSave: (s: ClientSnapshot) => Promise<void>;
-  onAnalyze: (projectId: string) => void;
+  role: Role;
+  onNavigate: (tab: PMOTab) => void;
 }) {
-  const [draft, setDraft] = useState<ClientSnapshot>(
-    snapshot ?? {
-      kind: "client-pmo-v1",
-      checkedAt: new Date().toISOString(),
-      projects: [],
-    },
+  // 저장된 사업이 없으면(처음 방문·로그인 전) 공공·금융 시연 샘플을 바로 띄운다. 저장하지 않으면 계정에 남지 않는다.
+  const [draft, setDraft] = useState<ClientSnapshot>(() =>
+    snapshot?.projects.length
+      ? snapshot
+      : {
+          kind: "client-pmo-v1",
+          checkedAt: new Date().toISOString(),
+          projects: [sampleGovernanceProject(), sampleFinanceProject()],
+          ...(snapshot?.template ? { template: snapshot.template } : {}),
+        },
   );
   const [selected, setSelected] = useState(draft.projects[0]?.id ?? "");
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(
+    snapshot?.projects.length
+      ? ""
+      : "시연 샘플(공공·금융) 2개를 띄워 두었습니다. 둘러보기용이며 실제 실적에 합산하지 않고, 「현황 저장」을 누르지 않으면 계정에 남지 않습니다.",
+  );
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [client, setClient] = useState("");
+  const [domain, setDomain] = useState<Domain>("public");
+  // 상단 영역 토글: 전체·공공·금융. 프로젝트 목록과 합계를 영역별로 나눠 본다.
+  const [domainFilter, setDomainFilter] = useState<Domain | "all">("all");
   const [preview, setPreview] = useState<ClientMaterial | null>(null);
   const [materialPage, setMaterialPage] = useState(0);
   const [copied, setCopied] = useState("");
   useEffect(() => {
-    if (snapshot && !dirty) {
+    if (snapshot && snapshot.projects.length && !dirty) {
       setDraft(snapshot);
+      setNotice("");
       setSelected((previous) =>
         snapshot.projects.some((p) => p.id === previous)
           ? previous
@@ -56,7 +80,35 @@ export default function ClientWorkspace({
       );
     }
   }, [snapshot?.checkedAt]);
-  const project = draft.projects.find((p) => p.id === selected);
+  const visible = draft.projects.filter((p) => domainFilter === "all" || (p.domain ?? "public") === domainFilter);
+  const project = visible.find((p) => p.id === selected) ?? visible[0];
+  const template: MethodTemplate = draft.template ?? defaultTemplate();
+  const isGov = GOV_MODES.includes(mode);
+  const isPanel = PANEL_MODES.includes(mode);
+  const editable = canEdit(role);
+  // 읽기 전용 역할은 입력·버튼을 모두 막는다(질의 화면은 조회라서 허용)
+  const readOnly = !editable && mode !== "ask";
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const remove = (id: string) => {
+    setDraft((s) => ({ ...s, projects: s.projects.filter((p) => p.id !== id) }));
+    setSelected("");
+    setDirty(true);
+    setConfirmDelete(false);
+    setNotice("사업을 목록에서 뺐습니다. 「현황 저장」을 눌러야 반영됩니다.");
+  };
+  const setTemplate = (t: MethodTemplate) => {
+    setDraft((s) => ({ ...s, template: t }));
+    setDirty(true);
+    setNotice("");
+  };
+  const addSample = (d: Domain) => {
+    const p = d === "finance" ? sampleFinanceProject() : sampleGovernanceProject();
+    setDomainFilter((f) => (f === "all" || f === d ? f : d));
+    setDraft((s) => ({ ...s, projects: [...s.projects, p] }));
+    setSelected(p.id);
+    setDirty(true);
+    setNotice("시연 샘플 사업을 추가했습니다. 실제 고객 실적과 합산하지 않습니다.");
+  };
   const metrics = project ? clientMetrics(project) : null;
   const change = (next: ClientProject) => {
     setDraft((s) => ({
@@ -71,8 +123,10 @@ export default function ClientWorkspace({
     setBusy(true);
     setNotice("");
     try {
+      // 저장할 때마다 사업별로 그 주의 지표를 추이에 남긴다
       const value = parseClients({
         ...next,
+        projects: next.projects.map((p) => recordTrend(p, next.template ?? defaultTemplate())),
         checkedAt: new Date().toISOString(),
       });
       await onSave(value);
@@ -107,6 +161,7 @@ export default function ClientWorkspace({
       name: name.trim(),
       client: client.trim(),
       classification: "client",
+      domain,
       phase: "준비",
       asOf: null,
       summary:
@@ -177,16 +232,29 @@ export default function ClientWorkspace({
       <section className="flex flex-wrap justify-between items-end gap-4">
         <div>
           <p className="text-xs text-teal-300 tracking-widest mb-3">
-            FINANCIAL CLIENT PMO
+            CLIENT PMO
           </p>
           <h2 className="text-3xl text-white font-bold">
-            고객 금융사 프로젝트 관리
+            고객 PMO 사업 관리
           </h2>
           <p className="mt-3 text-sm text-slate-400">
-            일정·품질·이슈·의사결정·산출물 검수를 프로젝트별로 관리합니다.
+            공공·금융 PMO 사업의 일정·품질·이슈·요구사항·지시 이행·감리 대응을 사업별로 관리합니다.
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
+        {!editable && <p className="text-sm text-amber-200">{ROLES[role].label} 역할로 보는 중 · 읽기 전용</p>}
+        {editable && <div className="flex flex-wrap gap-3">
+          <button
+            onClick={() => addSample("public")}
+            className="border border-slate-700 px-4 py-2 rounded-lg text-sm"
+          >
+            공공 시연 샘플
+          </button>
+          <button
+            onClick={() => addSample("finance")}
+            className="border border-slate-700 px-4 py-2 rounded-lg text-sm"
+          >
+            금융 시연 샘플
+          </button>
           <button
             onClick={() => setCreating(!creating)}
             className="border border-slate-700 px-4 py-2 rounded-lg text-sm"
@@ -200,20 +268,38 @@ export default function ClientWorkspace({
           >
             {busy ? "저장 중…" : "현황 저장"}
           </button>
-        </div>
+        </div>}
       </section>
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="group" aria-label="관리 영역" className="inline-flex rounded-lg border border-slate-700 p-0.5">
+          {(["all", "public", "finance"] as const).map((d) => (
+            <button
+              key={d}
+              aria-pressed={domainFilter === d}
+              onClick={() => setDomainFilter(d)}
+              className={`px-3 py-1.5 text-sm rounded-md ${domainFilter === d ? "bg-teal-400 text-slate-950 font-semibold" : "text-slate-300 hover:bg-slate-800"}`}
+            >
+              {d === "all" ? "전체" : `${DOMAINS[d]} PMO`}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500">
+          공공은 별표 5·기능점수(FP), 금융은 투입공수(M/M)·금융 감독 기준으로 관리합니다.
+        </p>
+      </div>
       <p className="text-xs text-slate-400">
+        {domainFilter !== "all" && `${DOMAINS[domainFilter]} 영역 ${visible.length}개 중 `}
         실제 고객{" "}
-        {draft.projects.filter((p) => p.classification === "client").length}개 ·
+        {visible.filter((p) => p.classification === "client").length}개 ·
         시연 샘플{" "}
-        {draft.projects.filter((p) => p.classification === "sample").length}개 ·
+        {visible.filter((p) => p.classification === "sample").length}개 ·
         참고자료{" "}
-        {draft.projects.filter((p) => p.classification === "reference").length}
+        {visible.filter((p) => p.classification === "reference").length}
         개 {dirty ? "· 저장하지 않은 변경 있음" : ""}
       </p>
       {creating && (
         <form
-          className={`${panel} grid md:grid-cols-3 gap-3`}
+          className={`${panel} grid md:grid-cols-4 gap-3`}
           onSubmit={(e) => {
             e.preventDefault();
             create();
@@ -239,6 +325,17 @@ export default function ClientWorkspace({
               maxLength={150}
             />
           </label>
+          <label className="text-sm">
+            관리 영역
+            <select
+              className={`${input} mt-2`}
+              value={domain}
+              onChange={(e) => setDomain(e.target.value as Domain)}
+            >
+              <option value="public">공공 (별표 5 · FP)</option>
+              <option value="finance">금융 (M/M · 금융 감독 기준)</option>
+            </select>
+          </label>
           <button
             className="self-end bg-slate-700 px-4 py-2 rounded-lg"
             type="submit"
@@ -252,14 +349,14 @@ export default function ClientWorkspace({
           {notice}
         </p>
       )}
-      {(mode === "connect" || !project) && (
+      {editable && (mode === "connect" || (!project && !isGov && !isPanel)) && (
         <section className={panel}>
           <h3 className="font-semibold text-white text-lg">
             고객 PMO 자료 연결
           </h3>
           <p className="text-sm text-slate-400 leading-7 my-4">
             고객 PMO 조사 JSON을 검토해 저장하거나 새 고객 프로젝트를
-            등록하세요. 내 제품·사업 포트폴리오와 별도 기록으로 관리합니다.
+            등록하세요. 처음이라면 「시연 샘플 추가」로 기능을 먼저 둘러볼 수 있습니다.
           </p>
           <input
             aria-label="고객 PMO 조사 JSON 파일"
@@ -274,25 +371,47 @@ export default function ClientWorkspace({
           </p>
         </section>
       )}
-      {draft.projects.length > 0 && (
-        <label className="block text-sm text-slate-400">
-          관리 프로젝트 선택
-          <select
-            aria-label="고객 프로젝트 선택"
-            className={`${input} mt-2 max-w-xl`}
-            value={selected}
-            onChange={(e) => {
-              setSelected(e.target.value);
-              setMaterialPage(0);
-            }}
-          >
-            {draft.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · {badge[p.classification]}
-              </option>
-            ))}
-          </select>
-        </label>
+      {visible.length > 0 && project && mode !== "exec" && (
+        <div className="flex flex-wrap items-end gap-4">
+          <label className="block text-sm text-slate-400 flex-1 min-w-[18rem] max-w-xl">
+            관리 프로젝트 선택
+            <select
+              aria-label="고객 프로젝트 선택"
+              className={`${input} mt-2`}
+              value={project.id}
+              onChange={(e) => {
+                setSelected(e.target.value);
+                setMaterialPage(0);
+              }}
+            >
+              {visible.map((p) => (
+                <option key={p.id} value={p.id}>
+                  [{DOMAINS[p.domain ?? "public"]}] {p.name} · {badge[p.classification]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={`block text-sm text-slate-400 w-48 ${editable ? "" : "hidden"}`}>
+            이 사업의 관리 영역
+            <select
+              aria-label="이 사업의 관리 영역"
+              className={`${input} mt-2`}
+              value={project.domain ?? "public"}
+              onChange={(e) => change({ ...project, domain: e.target.value as Domain })}
+            >
+              <option value="public">공공 (별표 5 · FP)</option>
+              <option value="finance">금융 (M/M)</option>
+            </select>
+          </label>
+          <p className="text-xs text-slate-500 pb-2">관리 기준: {standardFor(project.domain)}</p>
+        </div>
+      )}
+      {draft.projects.length > 0 && !visible.length && (
+        <section className={panel}>
+          <p className="text-sm text-slate-400">
+            {domainFilter !== "all" && DOMAINS[domainFilter]} 영역 사업이 없습니다. 위의 영역 토글을 「전체」로 바꾸거나 시연 샘플을 추가하세요.
+          </p>
+        </section>
       )}
       {preview && (
         <dialog
@@ -321,7 +440,41 @@ export default function ClientWorkspace({
           <p className="text-xs text-slate-400 mt-3">{preview.sourceNote}</p>
         </dialog>
       )}
-      {project && metrics && (
+      <fieldset disabled={readOnly} className="space-y-6 min-w-0">
+      {mode === "exec" && (
+        <ExecSummary
+          projects={visible}
+          template={template}
+          onOpen={(id, tab) => {
+            setSelected(id);
+            onNavigate(tab);
+          }}
+        />
+      )}
+      {(mode === "trend" || mode === "members") && !project && (
+        <section className={panel}>
+          <p className="text-sm text-slate-400">관리할 프로젝트가 없습니다.</p>
+        </section>
+      )}
+      {mode === "trend" && project && <TrendPanel project={project} template={template} />}
+      {mode === "members" && project && <Members project={project} onChange={change} />}
+      {isGov && !project && (
+        <section className={panel}>
+          <p className="text-sm text-slate-400">
+            관리할 프로젝트가 없습니다. 「새 고객 프로젝트」 또는 「시연 샘플 추가」로 시작하세요.
+          </p>
+        </section>
+      )}
+      {isGov && project && (
+        <GovernancePanel
+          project={project}
+          template={template}
+          mode={mode as GovMode}
+          onChange={change}
+          onTemplate={setTemplate}
+        />
+      )}
+      {project && metrics && !isGov && !isPanel && (
         <>
           <details className={panel}>
             <summary className="cursor-pointer text-sm text-white font-semibold">
@@ -382,6 +535,19 @@ export default function ClientWorkspace({
               구분: {badge[project.classification]} · 시연·참고자료를 실제
               실적으로 전환하지 않습니다.
             </p>
+            <div className="mt-4 flex items-center gap-3 text-xs">
+              {confirmDelete ? (
+                <>
+                  <span className="text-rose-200">이 사업을 목록에서 뺄까요? 이전 저장 기록은 남습니다.</span>
+                  <button className="text-rose-300" onClick={() => remove(project.id)}>빼기</button>
+                  <button className="text-slate-400" onClick={() => setConfirmDelete(false)}>취소</button>
+                </>
+              ) : (
+                <button className="text-slate-400 hover:text-rose-300" onClick={() => setConfirmDelete(true)}>
+                  이 사업 목록에서 빼기
+                </button>
+              )}
+            </div>
           </details>
           <div className="rounded-xl border border-amber-900/50 bg-amber-950/15 px-5 py-4">
             <span className="text-amber-200 text-sm font-semibold">
@@ -427,6 +593,8 @@ export default function ClientWorkspace({
               </section>
             ))}
           </div>
+          {(mode === "home" || mode === "resources" || mode === "steerco") && <HomeVisual project={project} template={template} />}
+          {mode === "home" && <GovernanceSummary project={project} template={template} />}
           {(mode === "home" || mode === "steerco") &&
             !!project.goLiveCriteria?.length && (
               <section className={panel}>
@@ -938,16 +1106,11 @@ export default function ClientWorkspace({
               <p role="status" className="text-xs text-teal-300 mt-3">
                 {copied}
               </p>
-              <button
-                className="mt-6 text-sm text-teal-300"
-                onClick={() => onAnalyze(project.id)}
-              >
-                현장 사진 업로드·AI 분석 화면 열기
-              </button>
             </section>
           )}
         </>
       )}
+      </fieldset>
     </div>
   );
 }
