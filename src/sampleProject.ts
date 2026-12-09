@@ -1,9 +1,49 @@
 import type { ClientProject } from "./clientPMO";
 import { financeEquivalent } from "./byeolpyo5";
+import { defaultTemplate } from "./governance";
+import { trendPoint, weekOf, type TrendPoint } from "./trend";
+
+// 시연용 과거 7주 추이: 양호한 출발값에서 현재 값으로 서서히 나빠지게 만든다(조기경보 시연용, synthetic 표시).
+function withTrend(p: ClientProject): ClientProject {
+  const now = trendPoint(p, defaultTemplate());
+  if (!now) return p;
+  const start = { spi: 0.97, clientSpi: 0.95, vendorSpi: 0.99 };
+  const lerp = (a: number, b: number, f: number) => Math.round((a + (b - a) * f) * 100) / 100;
+  const weeks: TrendPoint[] = Array.from({ length: 7 }, (_, k) => {
+    const f = (k + 1) / 8;
+    const day = new Date(Date.parse(now.week) - (7 - k) * 7 * 86400000).toISOString().slice(0, 10);
+    const n = (x: number) => Math.round(x * f);
+    return {
+      week: weekOf(day),
+      asOf: day,
+      spi: now.spi === null ? null : lerp(start.spi, now.spi, f),
+      clientSpi: now.clientSpi === null ? null : lerp(start.clientSpi, now.clientSpi, f),
+      vendorSpi: now.vendorSpi === null ? null : lerp(start.vendorSpi, now.vendorSpi, f),
+      clientWaiting: n(now.clientWaiting),
+      vendorWaiting: n(now.vendorWaiting),
+      openActions: n(now.openActions),
+      overdueActions: n(now.overdueActions),
+      client: n(now.client),
+      vendor: n(now.vendor),
+      steerco: n(now.steerco),
+      high: n(now.high),
+      synthetic: true,
+    };
+  });
+  return {
+    ...p,
+    trend: weeks,
+    members: p.members ?? [
+      { email: "client.pm@example.com", name: "발주사 사업담당(가상)", role: "client" },
+      { email: "vendor.pm@example.com", name: "수행사 PM(가상)", role: "vendor" },
+      { email: "steerco@example.com", name: "운영위원(가상)", role: "steerco" },
+    ],
+  };
+}
 
 // 시연용 가상 사업. 실제 기관·사업과 무관하며 classification을 sample로 고정해 실적과 합산하지 않는다.
 export function sampleGovernanceProject(): ClientProject {
-  return {
+  return withTrend({
     id: `sample-${crypto.randomUUID()}`,
     name: "가나다공단 차세대 통합정보시스템 (시연)",
     client: "가상 공공기관 · PMO 위탁 사업",
@@ -182,14 +222,14 @@ export function sampleGovernanceProject(): ClientProject {
         { taskId: "P-INT-4", status: "수행", date: "2026-02-13", evidence: "기술협상 결과서" },
       ],
     },
-  };
+  });
 }
 
 // 금융 프로필 시연 사업: M/M 기준. 같은 관리 대장 구조에 금융 관리 기준(FINANCE_TASKS)을 적용한다.
 export function sampleFinanceProject(): ClientProject {
   const p = sampleGovernanceProject();
   const g = p.governance!;
-  return {
+  return withTrend({
     ...p,
     id: `sample-fin-${crypto.randomUUID()}`,
     name: "가나다은행 차세대 여신시스템 (시연)",
@@ -214,5 +254,5 @@ export function sampleFinanceProject(): ClientProject {
         { taskId: "FE-QLT-2", status: "진행", date: "2026-11-25", evidence: "프로그램 이관 체크리스트 11월" },
       ],
     },
-  };
+  });
 }

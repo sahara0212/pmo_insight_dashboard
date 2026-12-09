@@ -1,5 +1,7 @@
 import { parseGovernance, parseTemplate, type Governance, type MethodTemplate } from "./governance";
 import type { Domain } from "./byeolpyo5";
+import { validMember, type Member } from "./access";
+import type { TrendPoint } from "./trend";
 export type ClientMaterial = {
   id: string;
   name: string;
@@ -60,6 +62,10 @@ export type ClientProject = {
     evidence: string;
   }[];
   governance?: Governance;
+  // 주간 지표 이력(저장할 때마다 그 주 값을 갱신)
+  trend?: TrendPoint[];
+  // 이 사업을 함께 보는 사람과 역할(발주사·수행사·위원회는 읽기 전용)
+  members?: Member[];
 };
 export type ClientSnapshot = {
   kind: "client-pmo-v1";
@@ -190,6 +196,15 @@ export function parseClients(input: unknown): ClientSnapshot {
     if (p.domain !== undefined && p.domain !== "public" && p.domain !== "finance")
       throw new Error("관리 영역은 공공 또는 금융이어야 합니다.");
     if (p.governance !== undefined) p.governance = parseGovernance(p.governance);
+    if (p.members !== undefined && (!Array.isArray(p.members) || p.members.length > 100 || !p.members.every(validMember)))
+      throw new Error("사용자·권한 명단을 확인하세요.");
+    if (
+      p.trend !== undefined &&
+      (!Array.isArray(p.trend) ||
+        p.trend.length > 60 ||
+        !p.trend.every((x) => x && nullableDate(x.week) && nullableDate(x.asOf) && typeof x.week === "string" && typeof x.openActions === "number"))
+    )
+      throw new Error("주간 추이 기록을 확인하세요.");
   }
   if (data.template !== undefined) data.template = parseTemplate(data.template);
   return data;

@@ -12,6 +12,10 @@ import GovernancePanel, { GovernanceSummary, type GovMode } from "./GovernancePa
 import { defaultTemplate, type MethodTemplate } from "./governance";
 import { sampleFinanceProject, sampleGovernanceProject } from "./sampleProject";
 import { DOMAINS, standardFor, type Domain } from "./byeolpyo5";
+import { canEdit, ROLES, type Role } from "./access";
+import { recordTrend } from "./trend";
+import { ExecSummary, Members, TrendPanel } from "./ExecPanels";
+const PANEL_MODES: string[] = ["exec", "trend", "members"];
 const GOV_MODES: string[] = ["views", "legal", "actions", "trace", "risks", "audit", "fp", "staffing", "security", "stakeholders", "lessons", "report", "ask", "template", "apms"];
 const panel = "rounded-2xl border border-slate-800 bg-[#101720] p-5 md:p-6";
 const input =
@@ -26,13 +30,15 @@ export default function ClientWorkspace({
   mode,
   canSave,
   onSave,
-  onAnalyze,
+  role,
+  onNavigate,
 }: {
   snapshot: ClientSnapshot | null;
   mode: PMOTab;
   canSave: boolean;
   onSave: (s: ClientSnapshot) => Promise<void>;
-  onAnalyze: (projectId: string) => void;
+  role: Role;
+  onNavigate: (tab: PMOTab) => void;
 }) {
   const [draft, setDraft] = useState<ClientSnapshot>(
     snapshot ?? {
@@ -68,6 +74,18 @@ export default function ClientWorkspace({
   const project = visible.find((p) => p.id === selected) ?? visible[0];
   const template: MethodTemplate = draft.template ?? defaultTemplate();
   const isGov = GOV_MODES.includes(mode);
+  const isPanel = PANEL_MODES.includes(mode);
+  const editable = canEdit(role);
+  // 읽기 전용 역할은 입력·버튼을 모두 막는다(질의 화면은 조회라서 허용)
+  const readOnly = !editable && mode !== "ask";
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const remove = (id: string) => {
+    setDraft((s) => ({ ...s, projects: s.projects.filter((p) => p.id !== id) }));
+    setSelected("");
+    setDirty(true);
+    setConfirmDelete(false);
+    setNotice("사업을 목록에서 뺐습니다. 「현황 저장」을 눌러야 반영됩니다.");
+  };
   const setTemplate = (t: MethodTemplate) => {
     setDraft((s) => ({ ...s, template: t }));
     setDirty(true);
@@ -95,8 +113,10 @@ export default function ClientWorkspace({
     setBusy(true);
     setNotice("");
     try {
+      // 저장할 때마다 사업별로 그 주의 지표를 추이에 남긴다
       const value = parseClients({
         ...next,
+        projects: next.projects.map((p) => recordTrend(p, next.template ?? defaultTemplate())),
         checkedAt: new Date().toISOString(),
       });
       await onSave(value);
@@ -211,7 +231,8 @@ export default function ClientWorkspace({
             공공·금융 PMO 사업의 일정·품질·이슈·요구사항·지시 이행·감리 대응을 사업별로 관리합니다.
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
+        {!editable && <p className="text-sm text-amber-200">{ROLES[role].label} 역할로 보는 중 · 읽기 전용</p>}
+        {editable && <div className="flex flex-wrap gap-3">
           <button
             onClick={() => addSample("public")}
             className="border border-slate-700 px-4 py-2 rounded-lg text-sm"
@@ -237,7 +258,7 @@ export default function ClientWorkspace({
           >
             {busy ? "저장 중…" : "현황 저장"}
           </button>
-        </div>
+        </div>}
       </section>
       <div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label="관리 영역" className="inline-flex rounded-lg border border-slate-700 p-0.5">
@@ -318,7 +339,7 @@ export default function ClientWorkspace({
           {notice}
         </p>
       )}
-      {(mode === "connect" || (!project && !isGov)) && (
+      {editable && (mode === "connect" || (!project && !isGov && !isPanel)) && (
         <section className={panel}>
           <h3 className="font-semibold text-white text-lg">
             고객 PMO 자료 연결
@@ -340,7 +361,7 @@ export default function ClientWorkspace({
           </p>
         </section>
       )}
-      {visible.length > 0 && project && (
+      {visible.length > 0 && project && mode !== "exec" && (
         <div className="flex flex-wrap items-end gap-4">
           <label className="block text-sm text-slate-400 flex-1 min-w-[18rem] max-w-xl">
             관리 프로젝트 선택
@@ -360,7 +381,7 @@ export default function ClientWorkspace({
               ))}
             </select>
           </label>
-          <label className="block text-sm text-slate-400 w-48">
+          <label className={`block text-sm text-slate-400 w-48 ${editable ? "" : "hidden"}`}>
             이 사업의 관리 영역
             <select
               aria-label="이 사업의 관리 영역"
@@ -409,6 +430,24 @@ export default function ClientWorkspace({
           <p className="text-xs text-slate-400 mt-3">{preview.sourceNote}</p>
         </dialog>
       )}
+      <fieldset disabled={readOnly} className="space-y-6 min-w-0">
+      {mode === "exec" && (
+        <ExecSummary
+          projects={visible}
+          template={template}
+          onOpen={(id, tab) => {
+            setSelected(id);
+            onNavigate(tab);
+          }}
+        />
+      )}
+      {(mode === "trend" || mode === "members") && !project && (
+        <section className={panel}>
+          <p className="text-sm text-slate-400">관리할 프로젝트가 없습니다.</p>
+        </section>
+      )}
+      {mode === "trend" && project && <TrendPanel project={project} template={template} />}
+      {mode === "members" && project && <Members project={project} onChange={change} />}
       {isGov && !project && (
         <section className={panel}>
           <p className="text-sm text-slate-400">
@@ -425,7 +464,7 @@ export default function ClientWorkspace({
           onTemplate={setTemplate}
         />
       )}
-      {project && metrics && !isGov && (
+      {project && metrics && !isGov && !isPanel && (
         <>
           <details className={panel}>
             <summary className="cursor-pointer text-sm text-white font-semibold">
@@ -486,6 +525,19 @@ export default function ClientWorkspace({
               구분: {badge[project.classification]} · 시연·참고자료를 실제
               실적으로 전환하지 않습니다.
             </p>
+            <div className="mt-4 flex items-center gap-3 text-xs">
+              {confirmDelete ? (
+                <>
+                  <span className="text-rose-200">이 사업을 목록에서 뺄까요? 이전 저장 기록은 남습니다.</span>
+                  <button className="text-rose-300" onClick={() => remove(project.id)}>빼기</button>
+                  <button className="text-slate-400" onClick={() => setConfirmDelete(false)}>취소</button>
+                </>
+              ) : (
+                <button className="text-slate-400 hover:text-rose-300" onClick={() => setConfirmDelete(true)}>
+                  이 사업 목록에서 빼기
+                </button>
+              )}
+            </div>
           </details>
           <div className="rounded-xl border border-amber-900/50 bg-amber-950/15 px-5 py-4">
             <span className="text-amber-200 text-sm font-semibold">
@@ -1043,16 +1095,11 @@ export default function ClientWorkspace({
               <p role="status" className="text-xs text-teal-300 mt-3">
                 {copied}
               </p>
-              <button
-                className="mt-6 text-sm text-teal-300"
-                onClick={() => onAnalyze(project.id)}
-              >
-                현장 사진 업로드·AI 분석 화면 열기
-              </button>
             </section>
           )}
         </>
       )}
+      </fieldset>
     </div>
   );
 }
