@@ -5,8 +5,10 @@ import type { ClientProject } from "./clientPMO";
 import { DOMAINS } from "./byeolpyo5";
 import { actionStatus, type MethodTemplate } from "./governance";
 import { VIEWS, perspectives } from "./perspectives";
-import { earlyWarnings, health, trendPoint, type TrendPoint } from "./trend";
+import { earlyWarnings, health, trendPoint, weekOf, withCurrent, type TrendPoint } from "./trend";
 import { ROLES, ROLE_IDS, validMember, type Member, type Role } from "./access";
+import { TrendSpark } from "./TabVisuals";
+import { Stack, STATUS } from "./viz";
 import { Empty, Head, Stat, Stats, Table, btn, input, linkBtn, panel, td } from "./govUi";
 
 const ragColor = { 적색: "bg-rose-500", 황색: "bg-amber-400", 녹색: "bg-emerald-400" } as const;
@@ -22,7 +24,7 @@ export function ExecSummary({ projects, template, onOpen }: { projects: ClientPr
     const v = perspectives(p, template);
     const h = health(p, template);
     const ac = actionStatus(p);
-    const w = earlyWarnings(p.trend);
+    const w = earlyWarnings(withCurrent(p, template));
     const vendor = v.wbs.byParty.find((x) => x.party === "수행사");
     return { p, v, h, ac, w, vendorSpi: vendor?.spi ?? null };
   });
@@ -49,7 +51,7 @@ export function ExecSummary({ projects, template, onOpen }: { projects: ClientPr
       </Stats>
       <section className={panel}>
         <Head title="사업별 신호등" note="같은 PMS 데이터를 발주사·수행사·스티어링커미티 관점으로 판정한 결과입니다. 사업을 누르면 관점별 과부족으로 이동합니다." />
-        <Table head={["", "사업", "영역", "자료 기준일", "발주사", "수행사", "위원회", "수행사 SPI", "기한 경과 지시", "주요 사유", ""]} min={1100}>
+        <Table head={["", "사업", "영역", "자료 기준일", "발주사", "수행사", "위원회", "수행사 SPI(추이)", "기한 경과 지시", "주요 사유", ""]} min={1100}>
           {rows.map(({ p, v, h, ac, vendorSpi, w }) => {
             const age = ageDays(p.asOf);
             return (
@@ -58,8 +60,8 @@ export function ExecSummary({ projects, template, onOpen }: { projects: ClientPr
                 <td className={td}><button className="text-left text-white hover:text-teal-200" onClick={() => onOpen(p.id, "views")}>{p.name}</button><p className="text-[11px] text-slate-500">{p.client} · {badge[p.classification]}</p></td>
                 <td className={`${td} whitespace-nowrap`}>{DOMAINS[p.domain ?? "public"]}</td>
                 <td className={`${td} whitespace-nowrap`}>{p.asOf ?? "—"}{age !== null && age > 14 && p.classification === "client" && <p className="text-[11px] text-amber-300">{age}일 전 자료</p>}</td>
-                {v.views.map((x) => <td key={x.view} className={`${td} whitespace-nowrap`}><span className={x.high ? "text-rose-200" : x.findings.length ? "text-amber-200" : "text-slate-400"}>{x.findings.length}건</span>{x.high > 0 && <span className="text-[11px] text-rose-300"> (높음 {x.high})</span>}</td>)}
-                <td className={td}><span className={vendorSpi !== null && vendorSpi < 0.9 ? "text-rose-200" : ""}>{vendorSpi ?? "—"}</span></td>
+                {v.views.map((x) => <td key={x.view} className={`${td} whitespace-nowrap w-28`}><span className={x.high ? "text-rose-200" : x.findings.length ? "text-amber-200" : "text-slate-400"}>{x.findings.length}건</span>{x.high > 0 && <span className="text-[11px] text-rose-300"> (높음 {x.high})</span>}<div className="mt-1 w-24"><Stack legend={false} height={5} label="판정" total={12} segments={[{ label: "높음", value: x.high, color: STATUS.critical }, { label: "중간·낮음", value: x.findings.length - x.high, color: STATUS.serious }]} /></div></td>)}
+                <td className={`${td} whitespace-nowrap`}><span className={vendorSpi !== null && vendorSpi < 0.9 ? "text-rose-200" : ""}>{vendorSpi ?? "—"}</span> <TrendSpark label={`${p.name} 수행사 SPI`} values={[...(p.trend ?? []).filter((x) => !p.asOf || x.week !== weekOf(p.asOf)).map((x) => x.vendorSpi), vendorSpi]} /></td>
                 <td className={td}>{ac.overdue.length} / {ac.open.length}</td>
                 <td className={`${td} text-xs ${ragText[h.rag]}`}>{h.reasons.join(", ")}</td>
                 <td className={td}>{(p.trend?.length ?? 0) > 1 && <button className={linkBtn} onClick={() => onOpen(p.id, "trend")}>추이{w.length ? ` · 경보 ${w.length}` : ""}</button>}</td>

@@ -1,4 +1,5 @@
 // 신규 관리 항목 화면: N1 기능점수·M/M·성과, N2·N3 인력·하도급, N4 보안·개인정보, N5 교훈, N6 이해관계자·변화, N7 APMS 연동.
+import { ApmsVisual, FpVisual, LessonsVisual, SecurityVisual, StaffingVisual, StakeholdersVisual } from "./TabVisuals";
 import { useState } from "react";
 import type { ClientProject } from "./clientPMO";
 import { STAGES } from "./byeolpyo5";
@@ -32,6 +33,7 @@ export function Fp({ project, g, set }: Sub) {
             <Stat label="실적 사업비" value={m.planCost ? `${m.actualCost.toLocaleString()}만원` : "—"} note={m.planCost ? `계획 ${m.planCost.toLocaleString()}만원 · 단가 × M/M` : "인력 단가를 입력하면 계산합니다"} />
             <Stat label="110% 초과 역할" value={`${m.over.length}개`} note={m.over.map((r) => r.role).join(", ") || "없음"} warn={m.over.length > 0} />
           </Stats>
+          <FpVisual project={project} />
           <section className={panel}>
             <Head title="역할별 M/M 계획 대비 실적 · 금융 프로필" note="금융권 IT 사업은 사업 규모와 대가를 투입공수(M/M)로 관리합니다. 인력 등록·단가는 「인력·조달」 화면에서 입력합니다." />
             <Table min={700} head={["역할", "계획 M/M", "실적 M/M", "실적률", "실적 사업비(만원)", "판정"]}>
@@ -55,6 +57,7 @@ export function Fp({ project, g, set }: Sub) {
             <Stat label="종료 시점 FP" value={f.final ? String(f.final.total) : "—"} note={`설계 대비 ${rate(f.finalRate)}`} warn={f.finalRate !== null && Math.abs(f.finalRate) > 10} />
             <Stat label="변동 근거(승인 변경)" value={`${f.approvedChanges.length}건`} note={f.needsBasis ? "10% 넘는 변동에 승인 변경 근거가 없습니다" : `기능 요구사항 ${f.candidates}건(FP 산정 참고)`} warn={f.needsBasis} />
           </Stats>
+          <FpVisual project={project} />
           <section className={panel}>
             <Head title="기능점수 적정성 검토" note="계약·설계·종료 시점 FP를 비교하고, 변동은 승인된 변경 요청으로 설명되는지 봅니다. 요구사항 수는 FP 후보 규모를 보는 참고치이며 FP 값이 아닙니다.">
               <Legal ids="E-INT-4" />
@@ -118,6 +121,7 @@ export function Staffing({ project, g, set, template }: Sub & { template: Method
         <Stat label="미승인 인력 교체" value={`${s.unapproved.length}건`} note={`교체 ${s.replaced.length}건 중`} warn={s.unapproved.length > 0} />
         <Stat label={f ? "외부주문 비율" : "하도급 비율"} value={`${sub.actualRatio}%`} note={`계획 ${sub.plannedRatio}% · 점검 한도 ${sub.limit}% · 미승인 ${sub.unapproved.length}건`} warn={sub.overLimit || sub.unapproved.length > 0} />
       </Stats>
+      <StaffingVisual project={project} template={template} />
       <section className={panel}>
         <Head title="투입인력 대장" note={f ? "금융 프로필: 계획·실적 M/M과 월 단가로 사업비를 계산합니다. 인력 변경은 승인 여부를 확인합니다." : "투입인력 계획의 적정성, 계획 준수, 인력변경 적정성을 점검합니다."}>
           <Legal ids={f ? "FE-RES-1~3" : "E-RES-1~3"} />
@@ -190,6 +194,7 @@ export function Security({ project, g, set }: Sub) {
         <Stat label="미점검" value={`${s.unchecked.length}건`} note="점검하지 않은 항목" warn={s.unchecked.length > 0} />
         <Stat label="보안약점 미조치" value={`${s.openWeakness}건`} note={`발견 ${s.found} · 조치 ${s.fixed}`} warn={s.openWeakness > 0} />
       </Stats>
+      <SecurityVisual project={project} />
       <section className={panel}>
         <Head title="보안·개인정보 관리계획 점검표" note={f ? "금융 프로필: 정보보호 부서 보안성 검토 반영, 개인(신용)정보 보호, 취약점 점검을 봅니다." : "보안 및 개인정보보호 관리계획의 검토·조정과 이행 점검."}>
           <Legal ids={f ? "FE-SEC-1~2" : "E-SEC-1~2"} />
@@ -245,16 +250,8 @@ export function Stakeholders({ project, g, set }: Sub) {
         <Stat label="의견 반영률" value={s.reflectRate === null ? "—" : `${s.reflectRate}%`} note={`검토 중 ${s.pending.length}건 · 사유 없는 미반영 ${s.rejectedNoReason.length}건`} warn={s.pending.length + s.rejectedNoReason.length > 0} />
         <Stat label="변화관리 활동 지연" value={`${s.lateActivities.length}건`} note={`전체 ${s.activities.length}건`} warn={s.lateActivities.length > 0} />
       </Stats>
-      <div className="grid xl:grid-cols-[18rem_minmax(0,1fr)] gap-6">
-        <section className={panel}>
-          <h3 className="font-semibold text-white">영향도 맵</h3>
-          <p className="text-xs text-slate-400 mb-4">세로 영향도, 가로 관심도</p>
-          <div className="grid grid-cols-5 gap-1">{[5, 4, 3, 2, 1].flatMap((inf) => [1, 2, 3, 4, 5].map((int) => {
-            const xs = g.stakeholders.filter((x) => x.influence === inf && x.interest === int);
-            return <div key={`${inf}-${int}`} title={xs.map((x) => x.name).join(", ")} className={`aspect-square rounded flex items-center justify-center text-sm ${inf >= 4 && int >= 4 ? "bg-teal-500/20" : "bg-slate-800"} ${xs.some((x) => x.stance === "우려") ? "ring-1 ring-rose-400" : ""} ${xs.length ? "text-white font-bold" : "text-transparent"}`}>{xs.length}</div>;
-          }))}</div>
-          <p className="text-[11px] text-slate-500 mt-2">붉은 테두리: 우려 입장 포함</p>
-        </section>
+      <StakeholdersVisual project={project} />
+      <div>
         <section className={panel}>
           <Head title="이해관계자 대장과 의견 반영" note="의견마다 반영·검토중·미반영과 사유를 남깁니다. 미반영은 사유가 있어야 합니다.">
             <Legal ids={fin(project) ? "FE-STK-1~2" : "E-STK-1~2"} />
@@ -321,6 +318,7 @@ export function Lessons({ project, g, set, template, onTemplate }: Sub & { templ
         {l.byKind.map((x) => <Stat key={x.kind} label={x.kind} value={`${x.n}건`} note={x.kind === "교훈" ? "단계별 교훈 수집" : x.kind === "방법론" ? "적용 절차·방법론 지식화" : "위험·쟁점 사항 지식화"} />)}
         <Stat label="다음 사업 환류" value={`${l.reusable.length}건`} note="방법론 템플릿 점검표로 보낼 항목" />
       </Stats>
+      <LessonsVisual project={project} template={template} />
       <section className={panel}>
         <Head title="교훈·지식화 대장" note="「환류」로 표시한 교훈은 방법론 템플릿 점검표에 붙여, 다음 사업에서 같은 문제를 미리 점검하게 합니다. 미소 온톨로지와 연결하면 유사 사업 검색으로 확장됩니다.">
           <Legal ids={fin(project) ? "FE-INT-6" : "E-INT-6~8"} />
@@ -384,6 +382,7 @@ export function Apms({ project, onChange, template }: { project: ClientProject; 
   ].filter((x) => isImported(x.evidence)).length;
   return (
     <>
+      <ApmsVisual project={project} />
       <section className={panel}>
         <Head title="PMS 연동 · 분석·보고 계층" note="PMO Insight는 사업에 이미 있는 PMS(Jira·Confluence·MS Project WBS·APMS)를 대체하지 않습니다. PMS가 원장이고, PMO Insight는 내보내기 자료를 읽어 관점별 과부족·관리 기준 판정·조치 지시 추적·정기보고를 얹습니다. PMO가 같은 내용을 다시 입력하지 않게 하는 것이 원칙입니다." />
         <div className="grid md:grid-cols-4 gap-3 text-sm">

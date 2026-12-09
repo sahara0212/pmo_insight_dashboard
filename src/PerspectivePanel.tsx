@@ -1,5 +1,6 @@
 // 관점별 과부족 뷰: 발주사·수행사·스티어링커미티 세 관점과 운영 리듬.
 // 입력 화면이 아니다. PMS에서 가져온 데이터와 관리 대장으로 계산하고, PMO는 판단(조치 지시)만 남긴다.
+import { ViewsVisual } from "./TabVisuals";
 import type { ClientProject } from "./clientPMO";
 import { newAction, type MethodTemplate } from "./governance";
 import { VIEWS, perspectives, type Finding, type View } from "./perspectives";
@@ -22,6 +23,7 @@ export function Perspectives({ project, g, set, template }: Sub & { template: Me
         ))}
         <Stat label="연동 데이터" value={`${g.wbs.length + g.tickets.length + g.docs.length}행`} note={r.cadence.sources.map((s) => `${s.name} ${s.importedOn ?? "미상"}`).join(" · ") || "PMS 연동 탭에서 가져오세요"} warn={r.cadence.stale.length > 0} />
       </Stats>
+      <ViewsVisual project={project} template={template} />
       {noData && <section className={panel}><p className="text-sm text-amber-200">WBS·티켓·보고서 데이터가 없어 일부 판정을 하지 못했습니다. 「PMS 연동」 탭에서 Jira·WBS·Confluence 내보내기 파일을 가져오면 PMO가 따로 입력하지 않아도 판정합니다.</p></section>}
       <div className="grid xl:grid-cols-3 gap-6">
         {r.views.map((v) => (

@@ -14,6 +14,7 @@ import { sampleFinanceProject, sampleGovernanceProject } from "./sampleProject";
 import { DOMAINS, standardFor, type Domain } from "./byeolpyo5";
 import { canEdit, ROLES, type Role } from "./access";
 import { recordTrend } from "./trend";
+import { HomeVisual } from "./TabVisuals";
 import { ExecSummary, Members, TrendPanel } from "./ExecPanels";
 const PANEL_MODES: string[] = ["exec", "trend", "members"];
 const GOV_MODES: string[] = ["views", "legal", "actions", "trace", "risks", "audit", "fp", "staffing", "security", "stakeholders", "lessons", "report", "ask", "template", "apms"];
@@ -592,6 +593,7 @@ export default function ClientWorkspace({
               </section>
             ))}
           </div>
+          {(mode === "home" || mode === "resources" || mode === "steerco") && <HomeVisual project={project} template={template} />}
           {mode === "home" && <GovernanceSummary project={project} template={template} />}
           {(mode === "home" || mode === "steerco") &&
             !!project.goLiveCriteria?.length && (

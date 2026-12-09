@@ -1,3 +1,4 @@
+import { ActionsVisual, AuditVisual, LegalVisual, ReportVisual, RisksVisual, TraceVisual } from "./TabVisuals";
 import { useMemo, useState } from "react";
 import type { ClientProject } from "./clientPMO";
 import { AREAS, STAGES, legalTask, standardFor, tasksFor, type Area } from "./byeolpyo5";
@@ -97,6 +98,7 @@ function LegalBoard({ project, g, set, template }: Sub & { template: MethodTempl
         <Stat label="점검 필요" value={`${lc.attention}개`} note="문제가 있는데 조치 지시가 없는 업무" warn={lc.attention > 0} />
         <Stat label="기록 없음" value={`${lc.none}개`} note="관리 대장에 근거가 없는 업무" warn={lc.none > 0} />
       </Stats>
+      <LegalVisual project={project} template={template} />
       <section className={panel}>
         <Head title={project.domain === "finance" ? "금융 PMO 관리 기준 현황 · M/M 기준" : "법정 PMO 업무 현황 · 별표 5"} note={`${standardFor(project.domain)}. 3단계 · 관리항목 · 세부업무 ${lc.total}개. 판정은 관리 대장 기록에서 자동 계산하고, PMO가 남긴 수행 기록이 있으면 그것을 우선합니다.`} />
         <div className="flex flex-wrap gap-2 mb-5 text-xs">{(["수행", "일부", "점검 필요", "기록 없음", "제외"] as TaskState[]).map((s) => <span key={s} className={`border rounded px-2 py-0.5 ${stateColor[s]}`}>{s}</span>)}</div>
@@ -167,6 +169,7 @@ function Actions({ project, g, set }: Sub) {
         <Stat label="기한 경과" value={project.asOf ? `${d.overdue.length}건` : "—"} note={project.asOf ? `자료 기준일 ${project.asOf}과 비교` : "자료 기준일이 없어 판정하지 않습니다"} warn={d.overdue.length > 0} />
         <Stat label="PMO 확인 대기" value={`${d.unconfirmed.length}건`} note="이행완료 보고 후 PMO 확인 전" warn={d.unconfirmed.length > 0} />
       </Stats>
+      <ActionsVisual project={project} />
       <section className={panel}>
         <Head title="관리항목별 미이행 조치 지시" note="집행단계 12개 관리항목. 칸을 누르면 그 항목만 봅니다." />
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">{d.byArea.map((x) => (
@@ -240,6 +243,7 @@ function Trace({ project, g, set, template }: Sub & { template: MethodTemplate }
         <Stat label="시험 미연결" value={`${t.noTest.length}건`} note="검사 전 과업 이행 점검 대상" warn={t.noTest.length > 0} />
         <Stat label="시험 실패 연결" value={`${t.withFailures.length}건`} note="연결된 시험 영역에 실패가 있는 요구사항" warn={t.withFailures.length > 0} />
       </div>
+      <TraceVisual project={project} template={template} />
       <section className={panel}>
         <div className="flex flex-wrap justify-between gap-3 items-center mb-4">
           <div><h3 className="text-lg font-semibold text-white">요구사항 추적 매트릭스 <Legal ids="E-SCP-2" /></h3><p className="text-xs text-slate-400 mt-1">요구사항 → 설계 → 시험 영역 → 산출물. 시험 영역 이름은 통합시험 기록의 영역명과 같아야 연결됩니다.</p></div>
@@ -300,6 +304,7 @@ function Risks({ project, g, set }: Sub) {
         <Stat label="기준선 대비 범위" value={s.scopeDelta === null ? "—" : `${s.scopeDelta >= 0 ? "+" : ""}${s.scopeDelta}건`} note={s.baseline ? `기준선 ${s.baseline.version}(${s.baseline.approvedOn ?? "승인일 미상"}) 요구사항 ${s.baseline.scopeCount}건` : "등록된 기준선 없음"} warn={!!s.scopeDelta} />
         <Stat label="승인 변경 누적" value={`${s.approvedDays}일`} note={`${s.approvedMM}M/M · 결정 대기 ${s.pending.length}건`} warn={s.pending.length > 0} />
       </div>
+      <RisksVisual project={project} />
       <div className="grid xl:grid-cols-[18rem_minmax(0,1fr)] gap-6">
         <section className={panel}>
           <h3 className="font-semibold text-white">위험 히트맵</h3>
@@ -372,10 +377,7 @@ function Audit({ project, g, set }: Sub) {
         <Stat label="조치 기한 경과" value={project.asOf ? `${a.overdue.length}건` : "—"} note={project.asOf ? `자료 기준일 ${project.asOf} 기준` : "자료 기준일 없음"} warn={a.overdue.length > 0} />
         <Stat label="조치확인 대기" value={`${a.unconfirmed.length}건`} note="조치완료·반영불가 후 감리인 확인 전(C00)" warn={a.unconfirmed.length > 0} />
       </Stats>
-      <section className={panel}>
-        <h3 className="font-semibold text-white mb-3">감리 영역별 조치 중 지적</h3>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">{a.byArea.map((x) => <div key={x.area} className="bg-slate-900 rounded-xl p-3"><p className="text-xs text-slate-400">{x.area}</p><p className="text-xl text-white mt-1">{x.open}<span className="text-sm text-slate-500"> / {x.total}</span></p></div>)}</div>
-      </section>
+      <AuditVisual project={project} />
       <section className={panel}>
         <Head title="감리 지적사항 시정조치" note="NIA 「감리법인을 위한 정보시스템 감리 수행 가이드」(2022) 용어. 필수 지적은 사업 검사 전 조치확인을 마쳐야 합니다.">
           <button className={btn} onClick={() => set({ audits: [...g.audits, { id: uid("A"), round: "", stage: "설계", area: "사업관리", viewpoint: "산출물", title: "새 지적사항", recClass: "협의", term: "단기", plan: "", owner: "", due: null, status: "조치중", confirmed: false, requirementIds: [], deliverableIds: [], evidence: "감리 수행결과보고서" }] })}>지적 추가</button>
@@ -417,6 +419,8 @@ function Report({ project, template }: { project: ClientProject; template: Metho
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
+    <>
+    <ReportVisual project={project} template={template} />
     <section className={panel}>
       <Head title={`${template.reportCadence} PMO 보고 초안`} note="별표 5 집행단계 12개 관리항목 순서로, 항목마다 미이행 조치 지시 건수를 붙여 자동으로 만듭니다. 모든 항목에 근거가 붙습니다.">
         <button className={btn} onClick={async () => { try { await navigator.clipboard.writeText(text); setNotice("복사했습니다."); } catch { setNotice("본문을 선택해 복사하세요."); } }}>복사</button>
@@ -425,6 +429,7 @@ function Report({ project, template }: { project: ClientProject; template: Metho
       {notice && <p role="status" className="text-xs text-teal-200 mb-2">{notice}</p>}
       <pre className="whitespace-pre-wrap text-sm leading-7 bg-slate-950 rounded-xl p-5 border border-slate-800">{text}</pre>
     </section>
+    </>
   );
 }
 

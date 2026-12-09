@@ -60,6 +60,14 @@ export function recordTrend<P extends GovProject & { trend?: TrendPoint[] }>(p: 
   return { ...p, trend: [...rest, point].sort((a, b) => a.week.localeCompare(b.week)).slice(-52) };
 }
 
+// 저장된 추이 + 지금 화면의 현재 값(같은 주면 현재 값으로 바꿈). 저장 전에도 최신 판정이 추이에 반영된다.
+export function withCurrent(p: GovProject & { trend?: TrendPoint[] }, t: MethodTemplate): TrendPoint[] {
+  const saved = [...(p.trend ?? [])].sort((a, b) => a.week.localeCompare(b.week));
+  const now = trendPoint(p, t);
+  if (!now) return saved;
+  return [...saved.filter((x) => x.week !== now.week), now].sort((a, b) => a.week.localeCompare(b.week));
+}
+
 export type Warning = { id: string; level: "경보" | "주의"; title: string; detail: string };
 // 연속 악화 판정: 마지막 n+1개 점이 계속 나빠졌는가(같으면 악화로 보지 않음)
 const worsening = (xs: (number | null)[], n: number, up: boolean) => {
@@ -92,7 +100,7 @@ export type Health = { rag: "적색" | "황색" | "녹색"; reasons: string[] };
 // 임원 요약용 신호등. 기준은 단순하게: 높음 판정·경보가 있으면 적색, 판정이 남아 있으면 황색.
 export function health(p: GovProject & { trend?: TrendPoint[] }, t: MethodTemplate): Health {
   const v = perspectives(p, t);
-  const w = earlyWarnings(p.trend);
+  const w = earlyWarnings(withCurrent(p, t));
   const high = v.findings.filter((f) => f.severity === "높음");
   const reasons = [...w.filter((x) => x.level === "경보").map((x) => x.title), ...high.map((f) => f.title)];
   if (reasons.length) return { rag: "적색", reasons: [...new Set(reasons)].slice(0, 3) };
